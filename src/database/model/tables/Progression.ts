@@ -465,6 +465,26 @@ class Progression {
   }
 
   /**
+   * Whether a progression value is lower than a new one. Values are stored
+   * as text: numeric progressions are compared as numbers ("9" is lower
+   * than "10"), the others as text (ISO-8601 dates sort as text).
+   *
+   * @param {ProgressionRow} progression - The progression
+   * @param {string} value - The new value
+   * @returns {boolean} - Whether the stored value is lower
+   */
+  private static isLower(progression: ProgressionRow, value: string): boolean {
+    switch (progression.type) {
+      case "number":
+      case "integer":
+      case "float":
+        return castReal(progression.value) < castReal(value);
+      default:
+        return compareValues(progression.value, value) < 0;
+    }
+  }
+
+  /**
    * Updates the value of progressions that match the given filter
    *
    * @memberof Progression
@@ -482,10 +502,8 @@ class Progression {
     maximize = false,
   ): Promise<{ id: number }[]> {
     await db_model.getDB();
-    // maximize compares the stored text with the new text
     const progressions = Progression.selectForUpdate(filters).filter(
-      (progression) =>
-        !maximize || compareValues(progression.value, value) < 0,
+      (progression) => !maximize || Progression.isLower(progression, value),
     );
     for (const progression of progressions) {
       progression.value = value;
