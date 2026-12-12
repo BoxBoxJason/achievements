@@ -45,6 +45,54 @@ export function hasColumn(
 }
 
 /**
+ * Key of the meta row holding the fingerprint of the seeded catalog
+ * (default progressions and achievements), see db_init.activate
+ */
+export const SEED_FINGERPRINT_KEY = "seed_fingerprint";
+
+/**
+ * Triggers forgetting the seeded catalog fingerprint whenever the catalog is
+ * written outside of the seeding. Triggers live in the database file, so they
+ * also fire for an older version of the extension sharing the database
+ * (devcontainers): it seeds its own catalog on every startup without knowing
+ * about the fingerprint, and the next startup of this version must seed again.
+ *
+ * Only catalog columns are watched: unlocking an achievement (achieved,
+ * achievedAt) or counting a progression (value) does not fire them.
+ *
+ * @returns {{ [name: string]: string }} - CREATE TRIGGER statements, by name
+ */
+function catalogWriteTriggers(): { [name: string]: string } {
+  const forget = `DELETE FROM meta WHERE key = '${SEED_FINGERPRINT_KEY}';`;
+  const watched: [string, string, string][] = [
+    // [table, short name, watched update columns]
+    [
+      "achievements",
+      "achievements",
+      'title, chain, icon, category, "group", description, tier, exp, hidden, repeatable',
+    ],
+    [
+      "achievement_criterias",
+      "criterias",
+      'achievement_id, progression_id, required_value, "type", comparison_operator',
+    ],
+    ["achievement_labels", "labels", "achievement_id, label"],
+    ["achievement_requirements", "requirements", "achievement_id, requirement_id"],
+    ["progressions", "progressions", 'name, "type"'],
+  ];
+  const triggers: { [name: string]: string } = {};
+  for (const [table, short, columns] of watched) {
+    triggers[`trg_seed_${short}_insert`] =
+      `CREATE TRIGGER trg_seed_${short}_insert AFTER INSERT ON ${table} BEGIN ${forget} END`;
+    triggers[`trg_seed_${short}_update`] =
+      `CREATE TRIGGER trg_seed_${short}_update AFTER UPDATE OF ${columns} ON ${table} BEGIN ${forget} END`;
+    triggers[`trg_seed_${short}_delete`] =
+      `CREATE TRIGGER trg_seed_${short}_delete AFTER DELETE ON ${table} BEGIN ${forget} END`;
+  }
+  return triggers;
+}
+
+/**
  * Applies the migration to the database
  *
  * @param {Database} db - The database to apply the migration to
@@ -250,6 +298,44 @@ export async function applyMigration(
           if (hasColumn(db, "achievements", "chain")) {
             db.run("ALTER TABLE achievements DROP COLUMN chain");
           }
+          db.run("COMMIT");
+        } catch (error) {
+          db.run("ROLLBACK");
+          throw error;
+        }
+      },
+    },
+    3: {
+      version: 3,
+      description: "Remember the seeded catalog, forget it on any catalog write",
+      up: () => {
+        db.run("BEGIN TRANSACTION");
+        try {
+          db.run(
+            `CREATE TABLE IF NOT EXISTS meta (
+              key TEXT PRIMARY KEY,
+              value TEXT NOT NULL
+            )`
+          );
+          for (const [name, statement] of Object.entries(
+            catalogWriteTriggers()
+          )) {
+            db.run(`DROP TRIGGER IF EXISTS ${name}`);
+            db.run(statement);
+          }
+          db.run("COMMIT");
+        } catch (error) {
+          db.run("ROLLBACK");
+          throw error;
+        }
+      },
+      down: () => {
+        db.run("BEGIN TRANSACTION");
+        try {
+          for (const name of Object.keys(catalogWriteTriggers())) {
+            db.run(`DROP TRIGGER IF EXISTS ${name}`);
+          }
+          db.run("DROP TABLE IF EXISTS meta");
           db.run("COMMIT");
         } catch (error) {
           db.run("ROLLBACK");

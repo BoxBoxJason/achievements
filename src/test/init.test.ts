@@ -157,6 +157,69 @@ suite("Database Init Test Suite", () => {
     );
   });
 
+  test("activate should skip seeding an up to date catalog", async () => {
+    assert.strictEqual(await db_init.activate(), false);
+  });
+
+  test("the seeded catalog should be remembered across restarts", async () => {
+    const dbPath = path.join(context.globalStorageUri.fsPath, "test.sqlite");
+    await db_model.deactivate();
+    db_lock._resetState();
+    db_model._resetState();
+    await db_model.activate(context, dbPath);
+
+    assert.strictEqual(await db_init.activate(), false);
+  });
+
+  test("unlocking achievements and counting progressions should not seed again", async () => {
+    const db = await db_model.getDB();
+    const id = Number(db.exec("SELECT MIN(id) FROM achievements")[0].values[0][0]);
+    await Achievement.updateAchievedFromId(id);
+    await Progression.addValue({ name: constants.criteria.LINES_OF_CODE }, 5);
+    await Progression.updateValue(
+      { name: constants.criteria.NUMBER_OF_SIMULTANEOUS_TABS },
+      "3",
+    );
+
+    assert.strictEqual(await db_init.activate(), false);
+  });
+
+  test("activate should seed again after a catalog write (e.g. an older version's seeding)", async () => {
+    const db = await db_model.getDB();
+    const [id, description] = db.exec(
+      "SELECT id, description FROM achievements ORDER BY id LIMIT 1",
+    )[0].values[0];
+    db.run("UPDATE achievements SET description = 'older' WHERE id = ?", [id]);
+
+    assert.strictEqual(await db_init.activate(), true);
+    assert.strictEqual(
+      db.exec("SELECT description FROM achievements WHERE id = ?", [id])[0]
+        .values[0][0],
+      description,
+    );
+    assert.strictEqual(await db_init.activate(), false);
+  });
+
+  test("activate should seed again when a template changes", async () => {
+    const templates = StackingTemplates.git as unknown as Record<
+      string,
+      () => { maxTier: number }
+    >;
+    const original = templates.commitsTemplate;
+    const before = db_init.seedFingerprint();
+    templates.commitsTemplate = () => ({
+      ...original(),
+      maxTier: original().maxTier + 1,
+    });
+    try {
+      assert.notStrictEqual(db_init.seedFingerprint(), before);
+      assert.strictEqual(await db_init.activate(), true);
+    } finally {
+      templates.commitsTemplate = original;
+    }
+    assert.strictEqual(db_init.seedFingerprint(), before);
+  });
+
   test("no tracked criteria should be listed as obsolete", () => {
     // It would be deleted, with its progress, on every startup
     const tracked = new Set<string>(Object.values(constants.criteria));
