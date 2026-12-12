@@ -271,6 +271,26 @@ suite("Tables Test Suite", () => {
     assert.match(plan, /idx_achievements_chain_key/);
   });
 
+  test("Progression: completed achievements should be looked up from the updated progressions", async () => {
+    const db = await db_model.getDB();
+    const progressionId = db_model.get<{ id: number }>(
+      db,
+      "SELECT id FROM progressions LIMIT 1",
+    )?.id;
+    assert.ok(progressionId);
+    const plan = db
+      .exec(
+        `EXPLAIN QUERY PLAN ${Progression.achieveCompletedAchievementsQuery(1)}`,
+        [progressionId, new Date().toISOString()],
+      )[0]
+      .values.map((row) => String(row[3]))
+      .join("\n");
+    // Driven by the criteria of the progression, not by every unachieved
+    // achievement: idx_achievements_achieved matches nearly all of them
+    assert.match(plan, /idx_achievement_criterias_progression_id/);
+    assert.doesNotMatch(plan, /idx_achievements_achieved/);
+  });
+
   test("Achievement: every default achievement should belong to a chain", async () => {
     const db = await db_model.getDB();
     const row = db_model.get<{ missing: number }>(
