@@ -55,6 +55,10 @@ export const SEED_FINGERPRINT_KEY = "seed_fingerprint";
  * catalog tables. Updates of achieved, achievedAt and progression values do
  * not fire them.
  *
+ * The catalog is now built in memory (see catalog) and the fingerprint is no
+ * longer read. The table and triggers stay for the versions that do read it
+ * and may share the database: dropping the table would break them.
+ *
  * @returns {{ [name: string]: string }} - CREATE TRIGGER statements, by name
  */
 function catalogWriteTriggers(): { [name: string]: string } {

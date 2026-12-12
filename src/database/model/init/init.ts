@@ -2,43 +2,37 @@
  * Database init module
  *
  * @namespace db_init
- * @description This module initializes the database with default achievements and progressions
- * @see Achievement
- * @see StackingTemplates
+ * @description This module initializes the database with the default progressions
+ * @see catalog
  * @see Progression
  * @see constants
  * @see logger
  * @author BoxBoxJason
  */
 
-import * as crypto from "node:crypto";
-import Achievement, { StackingAchievementTemplate } from "../tables/Achievement";
-import { StackingTemplates } from "./StackingTemplates";
 import Progression from "../tables/Progression";
+import { catalog } from "../catalog";
 import { constants } from "../../../constants";
 import logger from "../../../utils/logger";
 import { db_model } from "../model";
-import { SEED_FINGERPRINT_KEY } from "../migrations";
 
 /**
  * Database init module functions
  *
  * @namespace db_init
  *
- * @function activate - Initializes the database with default achievements and progressions, unless already up to date
- * @function seedFingerprint - Fingerprint of the default achievements and progressions
+ * @function activate - Initializes the database with the default progressions and drops the stored catalog
  * @function removeObsoleteAchievements - Deletes the achievements that cannot be tracked anymore
- * @function collectStackingTemplates - Lists the default stacking templates
- * @function createAchievementsFromStackingTemplates - Creates achievements from the stacking templates
  * @function buildDefaultProgressions - Lists the default progressions
- * @function createIntegerProgressions - Creates integer progressions
+ * @function syncDefaultProgressions - Creates the missing default progressions
+ * @function compactCatalog - Deletes the catalog rows an older version stored
  */
 export namespace db_init {
   /**
-   * Progressions no listener can track anymore. They are deleted along with
-   * the achievements based on them whenever the catalog is seeded: a
-   * database shared with an older version of the extension (devcontainers)
-   * gets them back each time that version starts.
+   * Progressions no listener can track anymore. They are deleted on every
+   * startup along with the achievements based on them: a database shared
+   * with an older version of the extension (devcontainers) gets them back
+   * each time that version starts.
    *
    * @memberof db_init
    */
@@ -127,71 +121,32 @@ export namespace db_init {
   }
 
   /**
-   * Lists every default stacking template along with the multiplier its
-   * criteria values are stored with (time spent templates count hours, but
-   * their progressions count seconds)
+   * Creates the default progressions missing from the database, and gives
+   * the existing ones their default type. Only the differing rows are
+   * written: on most startups, none.
    *
    * @memberof db_init
    *
-   * @returns {[StackingAchievementTemplate, number][]} - The templates and their multipliers
+   * @returns {Promise<number>} - The number of progressions written
    */
-  function collectStackingTemplates(): [StackingAchievementTemplate, number][] {
-    const templates: [StackingAchievementTemplate, number][] = [];
-    const namespaces = [
-      StackingTemplates.productivity,
-      StackingTemplates.git,
-      StackingTemplates.vscode,
-      StackingTemplates.files,
-    ];
-    for (const namespace of namespaces) {
-      for (const func of Object.values(namespace)) {
-        if (typeof func !== "function") {
-          continue;
-        }
-        const achievements = (
-          func as () => StackingAchievementTemplate | StackingAchievementTemplate[]
-        )();
-        if (Array.isArray(achievements)) {
-          for (const achievement of achievements) {
-            templates.push([achievement, 1]);
-          }
-        } else if (
-          namespace === StackingTemplates.productivity &&
-          achievements.group === "time spent"
-        ) {
-          templates.push([achievements, 3600]);
-        } else {
-          templates.push([achievements, 1]);
-        }
-      }
+  export async function syncDefaultProgressions(): Promise<number> {
+    const db = await db_model.getDB();
+    const stored = new Map(
+      db_model
+        .getAll<{ name: string; type: string }>(
+          db,
+          'SELECT name, "type" FROM progressions',
+        )
+        .map(({ name, type }) => [name, type]),
+    );
+    const outdated = buildDefaultProgressions().filter(
+      (progression) => stored.get(progression.name) !== progression.type,
+    );
+    if (outdated.length > 0) {
+      logger.debug(`Writing ${outdated.length} default progressions`);
+      await Progression.toDB(outdated);
     }
-    return templates;
-  }
-
-  /**
-   * Creates default achievements from the stacking templates
-   *
-   * @memberof db_init
-   *
-   * @returns {Promise<void>}
-   */
-  async function createAchievementsFromStackingTemplates(): Promise<void> {
-    logger.debug("Creating achievements from stacking templates");
-    for (const [template, multiplier] of collectStackingTemplates()) {
-      await Achievement.fromStackingTemplateToDB(template, multiplier);
-    }
-  }
-
-  /**
-   * Creates default integer progressions in the database
-   *
-   * @memberof db_init
-   *
-   * @returns {Promise<void>}
-   */
-  async function createIntegerProgressions(): Promise<void> {
-    logger.debug("Creating integer progressions");
-    await Progression.toDB(buildDefaultProgressions());
+    return outdated.length;
   }
 
   /**
@@ -253,82 +208,67 @@ export namespace db_init {
   }
 
   /**
-   * Version of the seeding itself. Bump it when the way the catalog is
-   * written changes (Achievement.fromStackingTemplateToDB, Progression.toDB,
-   * removeObsoleteAchievements...) without the templates changing, and when
-   * a migration adds or changes catalog columns that the seeding fills.
+   * Deletes the achievement catalog rows left in the database: the catalog
+   * is built in memory from the templates (see catalog), the database only
+   * keeps the unlocked achievements.
    *
-   * @memberof db_init
-   */
-  export const SEED_VERSION = 1;
-
-  /**
-   * Fingerprint of everything the seeding writes: the default progressions,
-   * every tier of every template (criteria functions and exp evaluated), the
-   * obsolete progressions and the seeding version. Any change seeds again.
+   * An older version of the extension sharing the database (devcontainers)
+   * writes the whole catalog back on each of its startups. It upserts on
+   * title, so the unlocked rows kept here keep their unlock state for it,
+   * and this runs again on the next startup of this version. Unlocked rows
+   * of achievements no template defines anymore are kept, unused.
    *
    * @memberof db_init
    *
-   * @returns {string} - The fingerprint
+   * @returns {Promise<boolean>} - Whether anything was deleted
    */
-  export function seedFingerprint(): string {
-    const hash = crypto.createHash("sha256");
-    const add = (value: unknown) => hash.update(JSON.stringify(value) + "\n");
-    add(SEED_VERSION);
-    add(OBSOLETE_PROGRESSIONS);
-    for (const { name, type, value } of buildDefaultProgressions()) {
-      add([name, type, value]);
-    }
-    for (const [template, multiplier] of collectStackingTemplates()) {
-      const tiers: unknown[] = [];
-      for (let tier = template.minTier; tier <= template.maxTier; tier++) {
-        tiers.push([
-          template.criteriasFunctions.map((func) => func(tier)),
-          template.expFunction(tier),
-        ]);
-      }
-      add([template, multiplier, tiers]);
-    }
-    return hash.digest("hex");
-  }
-
-  /**
-   * Seeds the default achievements and progressions, unless the catalog was
-   * already seeded with the current fingerprint. Any other catalog write
-   * deletes the stored fingerprint (see migration 3).
-   *
-   * @memberof db_init
-   *
-   * @returns {Promise<boolean>} - Whether the catalog was seeded
-   */
-  export async function activate(): Promise<boolean> {
+  export async function compactCatalog(): Promise<boolean> {
     const db = await db_model.getDB();
-    const fingerprint = seedFingerprint();
-    const stored = db_model.get<{ value: string }>(
-      db,
-      "SELECT value FROM meta WHERE key = ?",
-      [SEED_FINGERPRINT_KEY],
-    );
-    if (stored?.value === fingerprint) {
-      logger.debug("Default achievements and progressions are up to date");
+    const leftovers = db.exec(
+      `SELECT EXISTS (SELECT 1 FROM achievement_criterias)
+        OR EXISTS (SELECT 1 FROM achievement_labels)
+        OR EXISTS (SELECT 1 FROM achievement_requirements)
+        OR EXISTS (SELECT 1 FROM achievements WHERE achieved = 0)`,
+    )[0].values[0][0];
+    if (!leftovers) {
       return false;
     }
 
-    logger.info(
-      "Populating database with default achievements and progressions"
-    );
-    await removeObsoleteAchievements();
-    await createIntegerProgressions();
-    await createAchievementsFromStackingTemplates();
-    await Achievement.assignMissingChains();
-    // Stored after the seeding, whose writes delete the stored fingerprint
-    db.run(
-      `INSERT INTO meta (key, value) VALUES (?, ?)
-      ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
-      [SEED_FINGERPRINT_KEY, fingerprint],
-    );
+    logger.info("Removing the stored achievement catalog, it is built in memory");
+    db.run("BEGIN TRANSACTION");
+    try {
+      db.run("DELETE FROM achievement_labels");
+      db.run("DELETE FROM achievement_requirements");
+      db.run("DELETE FROM achievement_criterias");
+      db.run("DELETE FROM achievements WHERE achieved = 0");
+      db.run("COMMIT");
+    } catch (error) {
+      db.run("ROLLBACK");
+      throw error;
+    }
+    // Give the freed pages back: the file is rewritten whole on every save
+    db.run("VACUUM");
     db_model.scheduleSave();
-    logger.info("Database populated successfully");
     return true;
+  }
+
+  /**
+   * Initializes the database: removes the obsolete progressions, creates
+   * the missing default ones, and drops the stored achievement catalog.
+   * Then (re)loads the progressions and unlocked achievements in memory.
+   *
+   * @memberof db_init
+   *
+   * @returns {Promise<void>}
+   */
+  export async function activate(): Promise<void> {
+    const db = await db_model.getDB();
+    // The steps below write progressions with SQL
+    Progression.flush(db);
+    await removeObsoleteAchievements();
+    await syncDefaultProgressions();
+    await compactCatalog();
+    Progression.load(db);
+    catalog.load(db);
   }
 }

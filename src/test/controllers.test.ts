@@ -11,6 +11,7 @@ import Achievement from "../database/model/tables/Achievement";
 import { constants } from "../constants";
 import { db_model } from "../database/model/model";
 import { db_lock } from "../database/lock";
+import { catalog } from "../database/model/catalog";
 
 suite("Controllers Test Suite", () => {
   let context: vscode.ExtensionContext;
@@ -126,7 +127,7 @@ suite("Controllers Test Suite", () => {
     await Progression.toDB([
       new Progression({ name: "chain_ctrl_progression", value: 15, type: "number" }),
     ]);
-    await Achievement.fromStackingTemplateToDB({
+    catalog._addTemplate({
       title: "Chain Controller %d",
       icon: "test-icon",
       category: "chain-category",

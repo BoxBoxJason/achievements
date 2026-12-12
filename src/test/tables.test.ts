@@ -8,6 +8,8 @@ import Achievement, {
   StackingAchievementTemplate,
 } from "../database/model/tables/Achievement";
 import { DailySession } from "../database/model/tables/DailySession";
+import { catalog } from "../database/model/catalog";
+import { constants } from "../constants";
 import { getMockContext, cleanupMockContext } from "./utils";
 
 suite("Tables Test Suite", () => {
@@ -108,7 +110,7 @@ suite("Tables Test Suite", () => {
       requires: [],
     };
 
-    await Achievement.fromStackingTemplateToDB(template);
+    catalog._addTemplate(template);
 
     const result = await Achievement.getAchievements({});
     const all = result.achievements;
@@ -134,7 +136,7 @@ suite("Tables Test Suite", () => {
       value: 0,
       type: "number",
     }).toRow();
-    await Achievement.fromStackingTemplateToDB({
+    catalog._addTemplate({
       title: "Chain Test %d",
       icon: "test-icon",
       category: "chain-category",
@@ -170,68 +172,6 @@ suite("Tables Test Suite", () => {
     assert.deepStrictEqual(tiers[1].requirements, [tiers[0].id]);
   });
 
-  /** Insert an achievement row the way an older version left it: no chain */
-  async function insertChainlessAchievement(
-    title: string,
-    tier: number,
-    category = "old-category",
-  ) {
-    const db = await db_model.getDB();
-    db.run(
-      `INSERT INTO achievements
-        (title, icon, category, "group", description, tier, exp, hidden, repeatable, achieved)
-       VALUES (?, 'icon', ?, 'old-group', 'old', ?, 10, 0, 0, 0)`,
-      [title, category, tier],
-    );
-  }
-
-  test("Achievement: chains should still be listed before the chain column exists", async () => {
-    await createTestChain();
-    // A read-only window opening a database not migrated yet
-    const db = await db_model.getDB();
-    db.run("DROP INDEX idx_achievements_chain_key");
-    db.run("ALTER TABLE achievements DROP COLUMN chain");
-
-    const { chains } = await Achievement.getAchievementChainsRawFormat({
-      category: "chain-category",
-      count: true,
-    });
-    assert.deepStrictEqual(
-      chains.map((chain) => chain.chain).sort(),
-      ["Chain Test 1", "Chain Test 2", "Chain Test 3"],
-      "Every tier is its own chain",
-    );
-    const tiers = await Achievement.getChainTiersRawFormat("Chain Test 2");
-    assert.deepStrictEqual(
-      tiers.map((tier) => tier.title),
-      ["Chain Test 2"],
-    );
-  });
-
-  test("Achievement: assignMissingChains should group leftover tiers", async () => {
-    await createTestChain();
-    // A tier past the end of a shrunk template, and a removed template
-    await insertChainlessAchievement("Chain Test 4", 4, "chain-category");
-    await insertChainlessAchievement("Old 1", 1);
-    await insertChainlessAchievement("Old 2", 2);
-
-    assert.strictEqual(await Achievement.assignMissingChains(), 3);
-    assert.deepStrictEqual(
-      (await Achievement.getChainTiersRawFormat("Chain Test %d")).map(
-        (tier) => tier.title,
-      ),
-      ["Chain Test 1", "Chain Test 2", "Chain Test 3", "Chain Test 4"],
-    );
-    const { chains } = await Achievement.getAchievementChainsRawFormat({
-      category: "old-category",
-    });
-    assert.deepStrictEqual(
-      chains.map((chain) => [chain.chain, chain.tierCount]),
-      [["Old %d", 2]],
-    );
-    assert.strictEqual(await Achievement.assignMissingChains(), 0);
-  });
-
   test("Achievement: getAchievementChainsRawFormat should run every sort option", async () => {
     await createTestChain();
     // The options of the webview sort dropdown (SearchBar SORT_OPTIONS)
@@ -259,34 +199,39 @@ suite("Tables Test Suite", () => {
     );
   });
 
-  test("Achievement: tiers of a chain should be looked up through the chain index", async () => {
-    const db = await db_model.getDB();
-    const plan = db
-      .exec(
-        `EXPLAIN QUERY PLAN SELECT a.* FROM achievements a
-         WHERE COALESCE(a.chain, a.title) = 'Chain Test %d'`,
-      )[0]
-      .values.map((row) => String(row[3]))
-      .join("\n");
-    assert.match(plan, /idx_achievements_chain_key/);
-  });
+  test("Progression: an increase should unlock exactly the tiers it completes", async () => {
+    const ids = await createTestChain();
+    const [progression] = await Progression.addValue(
+      { name: "chain_progression" },
+      25,
+    );
 
-  test("Progression: completed achievements should be looked up from the updated progressions", async () => {
+    const unlocked = await Progression.achieveCompletedAchievements([
+      progression.id,
+    ]);
+    // Tiers require 10, 20 then 30
+    assert.deepStrictEqual(
+      unlocked.map((achievement) => [achievement.id, achievement.title, achievement.exp]),
+      [
+        [ids[0], "Chain Test 1", 100],
+        [ids[1], "Chain Test 2", 200],
+      ],
+    );
+    assert.ok(unlocked.every((achievement) => achievement.achievedAt));
+    assert.deepStrictEqual(
+      await Progression.achieveCompletedAchievements([progression.id]),
+      [],
+      "Unlocked achievements are not unlocked again",
+    );
+
+    // Unlocks are written to the database right away, by title
     const db = await db_model.getDB();
-    const progressionId = db_model.get<{ id: number }>(
-      db,
-      "SELECT id FROM progressions LIMIT 1",
-    )?.id;
-    assert.ok(progressionId);
-    const plan = db
-      .exec(
-        `EXPLAIN QUERY PLAN ${Progression.achieveCompletedAchievementsQuery(1)}`,
-        [progressionId, new Date().toISOString()],
-      )[0]
-      .values.map((row) => String(row[3]))
-      .join("\n");
-    assert.match(plan, /idx_achievement_criterias_progression_id/);
-    assert.doesNotMatch(plan, /idx_achievements_achieved/);
+    assert.deepStrictEqual(
+      db
+        .exec("SELECT title FROM achievements WHERE achieved = 1 ORDER BY title")[0]
+        .values.map((row) => row[0]),
+      ["Chain Test 1", "Chain Test 2"],
+    );
   });
 
   test("Progression: an achievement should unlock when its last unmet criterion is met alone", async () => {
@@ -294,7 +239,7 @@ suite("Tables Test Suite", () => {
       new Progression({ name: "multi_a", value: 10, type: "number" }),
       new Progression({ name: "multi_b", value: 0, type: "number" }),
     ]);
-    await Achievement.fromStackingTemplateToDB({
+    catalog._addTemplate({
       title: "Multi Criteria %d",
       icon: "test-icon",
       category: "test-category",
@@ -309,35 +254,77 @@ suite("Tables Test Suite", () => {
       hidden: false,
       requires: [],
     });
-    const db = await db_model.getDB();
-    const idOf = (name: string) =>
-      db_model.get<{ id: number }>(
-        db,
-        "SELECT id FROM progressions WHERE name = ?",
-        [name],
-      )!.id;
-    const [idA, idB] = [idOf("multi_a"), idOf("multi_b")];
-
+    const [progressionA] = await Progression.addValue({ name: "multi_a" }, 0);
     assert.deepStrictEqual(
-      await Progression.achieveCompletedAchievements([idA]),
+      await Progression.achieveCompletedAchievements([progressionA.id]),
       [],
     );
 
-    db.run("UPDATE progressions SET value = '5' WHERE id = ?", [idB]);
-    const achieved = await Progression.achieveCompletedAchievements([idB]);
+    const [progressionB] = await Progression.addValue({ name: "multi_b" }, 5);
+    const achieved = await Progression.achieveCompletedAchievements([
+      progressionB.id,
+    ]);
     assert.deepStrictEqual(
       achieved.map((a) => a.title),
       ["Multi Criteria 1"],
     );
   });
 
-  test("Achievement: every default achievement should belong to a chain", async () => {
-    const db = await db_model.getDB();
-    const row = db_model.get<{ missing: number }>(
-      db,
-      "SELECT COUNT(*) AS missing FROM achievements WHERE chain IS NULL",
+  test("Progression: values should be written to the database on save", async () => {
+    await Progression.addValue({ name: constants.criteria.LINES_OF_CODE }, 3);
+    await Progression.updateValue(
+      { name: constants.criteria.NUMBER_OF_SIMULTANEOUS_TABS },
+      "4",
     );
-    assert.strictEqual(row?.missing, 0);
+    const db = await db_model.getDB();
+    const stored = () =>
+      db.exec(
+        "SELECT name, value FROM progressions WHERE name IN (?, ?) ORDER BY name",
+        [constants.criteria.LINES_OF_CODE, constants.criteria.NUMBER_OF_SIMULTANEOUS_TABS],
+      )[0].values;
+    assert.deepStrictEqual(stored(), [
+      [constants.criteria.LINES_OF_CODE, "0"],
+      [constants.criteria.NUMBER_OF_SIMULTANEOUS_TABS, "0"],
+    ], "Counted in memory until the next save");
+
+    await db_model.saveDB();
+    assert.deepStrictEqual(stored(), [
+      [constants.criteria.LINES_OF_CODE, "3"],
+      [constants.criteria.NUMBER_OF_SIMULTANEOUS_TABS, "4"],
+    ]);
+  });
+
+  test("Progression: updates should keep the stored text semantics", async () => {
+    const name = constants.criteria.MAX_CONNECTION_STREAK;
+    // Integer progressions truncate their stored value before adding
+    await Progression.updateValue({ name }, "3.7");
+    await Progression.addValue({ name }, 2);
+    assert.strictEqual((await Progression.getProgressionsRawFormat({ name }))[0].value, "5");
+
+    // Text progressions cannot be increased, and are left untouched
+    const dateName = constants.criteria.LAST_STREAK_DATE;
+    await Progression.updateValue({ name: dateName }, "2025-01-01");
+    await assert.rejects(Progression.addValue({ name: dateName }, 1));
+    assert.strictEqual(
+      (await Progression.getProgressionsRawFormat({ name: dateName }))[0].value,
+      "2025-01-01",
+    );
+  });
+
+  test("Achievement: catalog ids and titles should be unique, tiers chained", () => {
+    const entries = catalog.all();
+    assert.strictEqual(new Set(entries.map((entry) => entry.id)).size, entries.length);
+    assert.strictEqual(new Set(entries.map((entry) => entry.title)).size, entries.length);
+    entries.forEach((entry, index) => assert.strictEqual(entry.id, index + 1));
+    for (const entry of entries) {
+      const tiers = catalog.getChain(entry.chain);
+      const position = tiers.indexOf(entry);
+      assert.deepStrictEqual(
+        entry.requirements,
+        position > 0 ? [tiers[position - 1].id] : [],
+        entry.title,
+      );
+    }
   });
 
   test("Achievement: getAchievementChainsRawFormat should return one entry per chain", async () => {
