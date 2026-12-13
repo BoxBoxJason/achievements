@@ -291,10 +291,13 @@ export namespace db_model {
    *
    * The lock is checked again right before the rename: the export and the
    * flush above are asynchronous, and the lock may have been lost (and
-   * another instance may have loaded the file) in the meantime.
+   * another instance may have loaded the file) in the meantime. The rename is
+   * synchronous, so no other callback runs between the check and it.
    *
    * @param {string} tempPath The temporary file holding the new database
    * @returns {Promise<void>}
+   *
+   * @see _proofs/Proofs/Database/Lock/Exclusivity.lean
    */
   async function replaceDatabaseFile(tempPath: string): Promise<void> {
     for (let attempt = 0; ; attempt++) {
@@ -302,7 +305,7 @@ export namespace db_model {
         throw new Error("the database lock was lost during the save");
       }
       try {
-        await fs.promises.rename(tempPath, DATABASE_PATH);
+        fs.renameSync(tempPath, DATABASE_PATH);
         return;
       } catch (err) {
         const code = (err as { code?: string }).code;
