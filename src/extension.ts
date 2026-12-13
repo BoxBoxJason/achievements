@@ -63,6 +63,7 @@ export function showReadOnlyUI(context: vscode.ExtensionContext): void {
 
 // This method is called when your extension is activated
 // Your extension is activated the very first time the command is executed
+/** @see _proofs/Proofs/Activation.lean */
 export async function activate(context: vscode.ExtensionContext) {
   // ==================== CONFIG ====================
   config.activate(context);

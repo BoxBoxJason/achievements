@@ -42,6 +42,8 @@ function refreshIgnoredMatchers(): void {
  *
  * @param {vscode.Uri} uri - The URI to check
  * @returns {boolean} True if the URI should be ignored, false otherwise
+ *
+ * @see _proofs/Proofs/Listeners/Files/Ignore.lean
  */
 export function shouldIgnoreUri(uri: vscode.Uri): boolean {
   if (uri.scheme !== "file") {
@@ -314,6 +316,7 @@ export namespace fileListeners {
     );
   }
 
+  /** @see _proofs/Proofs/Listeners/Files/Lines.lean */
   function countCommentLinesAdded(
     change: vscode.TextDocumentContentChangeEvent,
     document: vscode.TextDocument,
@@ -348,6 +351,7 @@ export namespace fileListeners {
     await diagnosticEventQueue;
   }
 
+  /** @see _proofs/Proofs/Listeners/Files/Diagnostics.lean */
   async function processDiagnosticChangedEvent(
     event: vscode.DiagnosticChangeEvent,
   ): Promise<void> {

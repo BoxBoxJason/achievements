@@ -23,6 +23,8 @@ export namespace taskListeners {
    *
    * @param {vscode.ExtensionContext} context - Extension context
    * @returns {void}
+   *
+   * @see _proofs/Proofs/Listeners/Tasks/Outcomes.lean
    */
   export function activate(context: vscode.ExtensionContext): void {
     if (config.isListenerEnabled(constants.listeners.TASKS)) {

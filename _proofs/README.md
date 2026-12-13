@@ -1,0 +1,66 @@
+# Proofs
+
+Machine-checked (Lean 4) proofs of invariants the code relies on without
+asserting them.
+
+```sh
+npm run proofs:check   # needs elan: https://github.com/leanprover/elan
+```
+
+The command checks that the generated catalog data is current and builds every
+proof.
+
+## What a proof covers
+
+The theorems are about hand-written **models** of the TypeScript, not the
+TypeScript itself. Each file names what it models: update it when that code
+changes. Only the catalog data is generated from the source
+(`generate.mjs`).
+
+Assumed, not proven:
+
+- Database operations await no I/O, so one event handler's update and
+  achievement check never interleave with another's.
+- `link` and `rename` are atomic, and `fsync` persists the file.
+- A database rename completes within 5 s of the lock check.
+- Every window shares one temp directory and PID namespace.
+- Template titles never change: unlock rows are keyed by title.
+
+The list of invariants was drawn up by reading `src/`; nothing proves it is
+complete.
+
+## Layout
+
+`Proofs/` mirrors `src/`. Put a proof under the directory of the
+code it models, one topic per file; `lake` builds every file it finds.
+
+## Invariants
+
+Paths are under `Proofs/`.
+
+| Invariant | File |
+| --------- | ---- |
+| At most one window passes the lock check at any instant | `Database/Lock/Exclusivity` |
+| A lock checked fresh is not stale at a prompt rename | `Database/Lock/Exclusivity` |
+| Two windows taking over an abandoned lock: the winner keeps it | `Database/Lock/Exclusivity` |
+| The lock file can be created iff the database path is ≤ 153 bytes | `Database/Lock/FileName` |
+| A crash during a save leaves the old or the new database | `Database/Persistence/Save` |
+| The final flush writes everything counted before it | `Database/Persistence/Save` |
+| Upgrades reach the latest schema and run once | `Database/Migrations/Upgrade` |
+| Memory and table agree outside the dirty set; flush loses nothing | `Database/Progression/Store` |
+| Stopping the check at the first unmet tier skips no unlock | `Database/Progression/Dependents` |
+| Thresholds strictly increase with the tier | `Database/Catalog/Thresholds` |
+| Shipped catalog: unique titles, existing progressions and icons, no obsolete criteria, exact numbers | `Database/Catalog/Shipped` |
+| Nothing unlocks twice; `expCount` is the sum of unlocked worth | `Database/Achievement/Unlock` |
+| Unlocked tiers are a prefix; one achievable tier per chain | `Database/Achievement/Chains` |
+| Pages are bounded (limit > 0) and neither skip nor repeat | `Database/Achievement/Pagination` |
+| Wider time windows never count less (no negative duration) | `Database/Time/Windows` |
+| The streak is the true run if every active day gets a call; best ≥ current | `Database/Time/Streak` |
+| A focus then a blur counts the interval | `Listeners/Time/Focus` |
+| One night owl / early bird session per UTC date | `Listeners/Time/OncePerDay` |
+| Reflog counts ignore batching; appended entries are read once | `Listeners/Git/Reflog` |
+| A branch or worktree is counted once | `Listeners/Git/CountOnce` |
+| Commands = successful + failed | `Listeners/Tasks/Outcomes` |
+| Comment lines never outnumber lines | `Listeners/Files/Lines` |
+| Multi-cursor pastes never outnumber pastes | `Listeners/Shortcuts/Pastes` |
+| When enabled, the read-only warning means the lock is held elsewhere | `Activation` |

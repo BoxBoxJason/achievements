@@ -210,6 +210,8 @@ export namespace db_model {
    * Will not save if in readonly mode or during initialization.
    *
    * @returns {Promise<void>}
+   *
+   * @see _proofs/Proofs/Database/Persistence/Save.lean
    */
   export function saveDB(): Promise<void> {
     // Saves are chained so two of them (e.g. a debounced save still in flight

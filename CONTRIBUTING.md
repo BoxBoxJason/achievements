@@ -58,6 +58,10 @@ This compiles with `tsc` and runs extension tests via `@vscode/test-cli`/`@vscod
 
 This instruments the compiled output with `nyc`, runs the test runner, then produces reports.
 
+## Proofs
+
+The code's implicit invariants are stated in [_proofs](_proofs/README.md), each with its proof. When you change code that links there, update its proof and run `npm run proofs:check`.
+
 ## Linting & type checking
 
 - Type-check:

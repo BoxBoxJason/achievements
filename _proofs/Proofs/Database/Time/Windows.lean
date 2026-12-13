@@ -1,0 +1,33 @@
+/-!
+# Time spent windows
+
+Models `DailySession.getStatsSummary` and `updateTimeSpentFromSessions`.
+A session is `(day, duration)`, days numbered consecutively.
+-/
+
+namespace Time
+
+/-- `SUM(CASE WHEN keep(date) THEN duration ELSE 0 END)` -/
+def total (keep : Nat → Bool) (sessions : List (Nat × Int)) : Int :=
+  ((sessions.filter (fun s => keep s.1)).map Prod.snd).sum
+
+/-- With no negative duration, a wider window never counts less -/
+theorem wider_counts_more (narrow wide : Nat → Bool) (h : ∀ d, narrow d = true → wide d = true) :
+    ∀ sessions : List (Nat × Int), (∀ s ∈ sessions, 0 ≤ s.2) →
+      total narrow sessions ≤ total wide sessions
+  | [], _ => by simp [total]
+  | s :: rest, hs => by
+    have ih := wider_counts_more narrow wide h rest (fun x hx => hs x (List.mem_cons_of_mem _ hx))
+    have h0 := hs s List.mem_cons_self
+    unfold total at ih ⊢
+    cases hn : narrow s.1
+    · cases hw : wide s.1 <;> simp [hn, hw] <;> omega
+    · simp [hn, h _ hn]; omega
+
+/-- `floor((end - start) / 1000)` -/
+def duration (start stop : Int) : Int := (stop - start) / 1000
+
+theorem duration_nonneg {start stop : Int} (h : start ≤ stop) : 0 ≤ duration start stop := by
+  unfold duration; omega
+
+end Time

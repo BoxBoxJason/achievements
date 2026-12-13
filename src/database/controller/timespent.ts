@@ -93,6 +93,8 @@ export namespace TimeSpentController {
    * Update the connection streak
    *
    * @returns {Promise<void>}
+   *
+   * @see _proofs/Proofs/Database/Time/Streak.lean
    */
   export async function updateConnectionStreak(): Promise<void> {
     const currentDate = new Date();

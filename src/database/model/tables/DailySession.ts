@@ -130,6 +130,7 @@ export class DailySession {
     return res?.total_duration ?? 0;
   }
 
+  /** @see _proofs/Proofs/Database/Time/Windows.lean */
   static async getStatsSummary(
     today: string,
     twoWeeksAgo: string,

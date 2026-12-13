@@ -97,6 +97,8 @@ function catalogWriteTriggers(): { [name: string]: string } {
  * @param {number} wantedVersion - The version to migrate to
  *
  * @returns {Promise<void>}
+ *
+ * @see _proofs/Proofs/Database/Migrations/Upgrade.lean
  */
 export async function applyMigration(
   db: Database,

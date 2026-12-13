@@ -39,3 +39,7 @@ Only open one devcontainer at a time against a shared database. The write lock f
 By default, this extension makes **no network requests** and works fully offline.
 
 The only exception is the optional `achievements.checkOutdatedExtensions` [setting]({{< relref "settings" >}}) (disabled by default). When enabled, it periodically sends the IDs of your installed (non-builtin) extensions to the VS Marketplace (`marketplace.visualstudio.com`) to check for outdated versions and award related achievements. Enable it only if you're comfortable sharing your installed-extension list with the Marketplace.
+
+## Verified invariants
+
+Invariants the code relies on are proven with Lean on models of the code, in [`_proofs`](https://github.com/boxboxjason/achievements/tree/main/_proofs).

@@ -86,7 +86,11 @@ export namespace gitListeners {
   /** Delay before inspecting a repository once its state stops changing */
   const REFRESH_DEBOUNCE_MS = 1000;
 
-  /** Entries starting a rebase, during which commits are replayed, not made */
+  /**
+   * Entries starting a rebase, during which commits are replayed, not made
+   *
+   * @see _proofs/Proofs/Listeners/Git/Rebase.lean
+   */
   const REBASE_START = /^(?:pull --rebase|rebase(?: -i)?) \(start\): /;
   /** Entries ending a rebase (an interrupted `rebase --quit` writes none) */
   const REBASE_END =
@@ -303,6 +307,8 @@ export namespace gitListeners {
    * @param {() => Promise<GitRef[]>} getRemoteBranches - Lazily lists remote branches
    * @param {(name: string, wasKnown: (name: string) => boolean) => Promise<BranchOrigin>} getOrigin - Reads how a branch was made
    * @returns {Promise<number>} Number of branches created
+   *
+   * @see _proofs/Proofs/Listeners/Git/CountOnce.lean
    */
   export async function collectCreatedBranches(
     known: Set<string>,
@@ -514,6 +520,8 @@ export namespace gitListeners {
    * @param {string[]} messages - Reflog entry messages, oldest first
    * @param {boolean} inRebase - Whether a rebase was in progress before them
    * @returns {{ counts: ReflogCounts, inRebase: boolean }} The counts, and whether a rebase is still in progress after them
+   *
+   * @see _proofs/Proofs/Listeners/Git/Reflog.lean
    */
   export function tallyReflog(
     messages: string[],

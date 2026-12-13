@@ -131,6 +131,8 @@ class Progression {
    * @static
    *
    * @param {Database} db - The database
+   *
+   * @see _proofs/Proofs/Database/Progression/Store.lean
    */
   static flush(db: Database): void {
     if (dirty.size === 0) {
@@ -317,6 +319,9 @@ class Progression {
    *
    * @param {number[]} progressionIds - The IDs of the progressions to process.
    * @returns {Promise<{ id: number; title: string; achievedAt: string; exp: number }[]>} - An array of newly achieved achievements.
+   *
+   * @see _proofs/Proofs/Database/Progression/Dependents.lean
+   * @see _proofs/Proofs/Database/Achievement/Unlock.lean
    */
   static async achieveCompletedAchievements(
     progressionIds: number[],
