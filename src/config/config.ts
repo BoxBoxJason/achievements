@@ -13,11 +13,15 @@ import { webview } from "../views/viewconst";
 import { constants } from "../constants";
 
 // ==================== TYPES ====================
+// How an unlocked achievement is announced
+export type CelebrationStyle = "mascot" | "notification";
+
 // Config interface, defines the structure of the config object, always json serializable
 export interface Config {
   enabled: boolean;
   logLevel: string;
   notifications: boolean;
+  celebrationStyle: CelebrationStyle;
   logDirectory: string;
   username: string;
   checkOutdatedExtensions: boolean;
@@ -122,6 +126,11 @@ export namespace config {
       enabled: extensionRawConfig.get<boolean>("enabled", true),
       logLevel: extensionRawConfig.get<string>("logLevel", "info"),
       notifications: extensionRawConfig.get<boolean>("notifications", true),
+      celebrationStyle:
+        extensionRawConfig.get<string>("celebrationStyle", "mascot") ===
+        "notification"
+          ? "notification"
+          : "mascot",
       logDirectory: extensionRawConfig
         .get<string>("logDirectory", defaultLogDir)
         .trim(),
@@ -216,6 +225,18 @@ export namespace config {
    */
   export function notificationsEnabled(): boolean {
     return getConfig().notifications;
+  }
+
+  /**
+   * Returns how unlocked achievements are announced
+   *
+   * @memberof config
+   * @function getCelebrationStyle
+   *
+   * @returns {CelebrationStyle} - The celebration style
+   */
+  export function getCelebrationStyle(): CelebrationStyle {
+    return getConfig().celebrationStyle;
   }
 
   /**
