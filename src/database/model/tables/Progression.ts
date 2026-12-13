@@ -542,7 +542,8 @@ class Progression {
       rows = rows.filter((row) => row.type === filters.type);
     }
     const start = filters.offset || 0;
-    const end = filters.limit ? start + filters.limit : undefined;
+    const end =
+      filters.limit === undefined ? undefined : start + filters.limit;
     return rows.slice(start, end).map((row) => ({ ...row }));
   }
 

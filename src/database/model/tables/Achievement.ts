@@ -527,7 +527,8 @@ class Achievement {
     }
 
     const start = filters.offset || 0;
-    const end = filters.limit ? start + filters.limit : undefined;
+    const end =
+      filters.limit === undefined ? undefined : start + filters.limit;
     return {
       count,
       achievements: entries.slice(start, end).map(toAchievementRow),

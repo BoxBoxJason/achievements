@@ -54,7 +54,7 @@ Paths are under `Proofs/`.
 | Shipped catalog: unique titles, existing progressions and icons, no obsolete criteria, exact numbers | `Database/Catalog/Shipped` |
 | Nothing unlocks twice; `expCount` is the sum of unlocked worth | `Database/Achievement/Unlock` |
 | Unlocked tiers are a prefix; one achievable tier per chain | `Database/Achievement/Chains` |
-| Pages are bounded (limit > 0) and neither skip nor repeat | `Database/Achievement/Pagination` |
+| Pages hold at most `limit` entries and neither skip nor repeat | `Database/Achievement/Pagination` |
 | No session duration is negative, so wider time windows never count less | `Database/Time/Windows` |
 | The streak is the number of consecutive active days; best ≥ current | `Database/Time/Streak` |
 | One night owl / early bird session per local date | `Listeners/Time/OncePerDay` |
