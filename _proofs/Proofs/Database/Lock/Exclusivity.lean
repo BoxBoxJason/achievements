@@ -91,4 +91,30 @@ theorem two_contenders_safe :
     (schedules 10 5 5).all (fun s => Kept (run (abandoned 2) s)) = true := by
   decide +kernel
 
+/-! ## Instances sharing a database -/
+
+inductive LockPath where
+  | beside (dbPath : Nat)
+  | temp (tmpdir dbPath : Nat)
+
+/-- The markers an instance must create: `lockPaths` -/
+def lockPaths (tmpdir dbPath : Nat) : List LockPath := [.beside dbPath, .temp tmpdir dbPath]
+
+/-- Every instance writing a database contends for the same marker, whatever
+its temp directory -/
+theorem same_database_contend (first second dbPath : Nat) :
+    ∃ p, p ∈ lockPaths first dbPath ∧ p ∈ lockPaths second dbPath :=
+  ⟨.beside dbPath, by simp [lockPaths], by simp [lockPaths]⟩
+
+/-- `isStale` for a readable marker -/
+def stale (samePidSpace alive : Bool) (age : Nat) : Bool :=
+  age > 15000 || (samePidSpace && !alive)
+
+/-- A recently refreshed writer in another container or host is never taken
+over, though its pid does not exist here -/
+theorem remote_writer_kept (alive : Bool) (age : Nat) (h : age ≤ 15000) :
+    stale false alive age = false := by
+  have : ¬ age > 15000 := by omega
+  simp [stale, this]
+
 end Lock

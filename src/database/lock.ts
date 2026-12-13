@@ -7,7 +7,9 @@
  * changes: their saves interleave on disk and leave a malformed file behind.
  * This lock guarantees a single writer; every other instance is read-only.
  *
- * The lock is a small JSON marker file in the temp directory. It is created
+ * The lock is a small JSON marker file, written both next to the database, which
+ * every instance sharing it sees, and in the temp directory, where earlier
+ * versions look for it. Each is created
  * atomically and exclusively (hard link of a fully written file), so two
  * instances starting at the same time (which is exactly what happens when the
  * extension is upgraded and every window restarts its extension host) can
@@ -31,10 +33,10 @@ let databasePath: string | null = null;
 // alone is not enough: the same extension host can activate several times.
 let ownToken: string | null = null;
 let refreshTimer: ReturnType<typeof setInterval> | null = null;
-// lockTime of the last marker we wrote (creation or refresh). As long as it is
-// younger than LOCK_SAFE_AGE_MS, no other instance can have judged our lock
+// lockTime of the last marker we wrote (creation or refresh) at each path. As
+// long as it is younger than LOCK_SAFE_AGE_MS, no other instance can have judged our lock
 // stale, so nobody else can have written the database in the meantime.
-let lastConfirmedAt = 0;
+const lastConfirmedAt = new Map<string, number>();
 // Time source, replaceable in tests to simulate an event loop stall
 let now: () => number = Date.now;
 
@@ -62,6 +64,23 @@ interface LockMetadata {
   pID: number;
   lockTime: number;
   token?: string;
+  host?: string;
+}
+
+// Where a pid means something: containers sharing a database each have their own
+const PID_SPACE = `${os.hostname()}:${readPidNamespace()}`;
+
+/**
+ * The identifier of our pid namespace
+ *
+ * @returns The namespace on Linux, an empty string elsewhere
+ */
+function readPidNamespace(): string {
+  try {
+    return fs.readlinkSync("/proc/self/ns/pid");
+  } catch {
+    return "";
+  }
 }
 
 /**
@@ -110,6 +129,19 @@ export namespace db_lock {
   }
 
   /**
+   * The markers to hold for a database: the one every instance sharing the
+   * file sees, then the one earlier versions honour.
+   *
+   * @param dbPath - The database file path
+   * @returns The lock file paths
+   *
+   * @see _proofs/Proofs/Database/Lock/Exclusivity.lean
+   */
+  function lockPaths(dbPath: string): string[] {
+    return [`${dbPath}.lock`, getLockFilePath(dbPath)];
+  }
+
+  /**
    * Parse lock marker contents.
    *
    * @param raw - The marker file contents
@@ -126,6 +158,7 @@ export namespace db_lock {
           pID: parsed.pID,
           lockTime: parsed.lockTime,
           token: typeof parsed.token === "string" ? parsed.token : undefined,
+          host: typeof parsed.host === "string" ? parsed.host : undefined,
         };
       }
       return null;
@@ -182,11 +215,15 @@ export namespace db_lock {
         return true;
       }
     }
-    if (metadata.pID === process.pid) {
-      // Left behind by an earlier activation of this same extension host
+    if (time - metadata.lockTime > LOCK_STALE_THRESHOLD_MS) {
       return true;
     }
-    if (time - metadata.lockTime > LOCK_STALE_THRESHOLD_MS) {
+    if (metadata.host !== undefined && metadata.host !== PID_SPACE) {
+      // Its pid says nothing here: only its age can tell
+      return false;
+    }
+    if (metadata.pID === process.pid) {
+      // Left behind by an earlier activation of this same extension host
       return true;
     }
     // The owner crashed or was killed without releasing the lock (e.g. an
@@ -211,6 +248,7 @@ export namespace db_lock {
       pID: process.pid,
       lockTime: now(),
       token,
+      host: PID_SPACE,
     };
     fs.writeFileSync(tempPath, JSON.stringify(metadata));
     return { tempPath, lockTime: metadata.lockTime };
@@ -271,7 +309,7 @@ export namespace db_lock {
     // Never throw past this point: the lock may already be ours
     removeQuietly(tempPath);
     if (created) {
-      lastConfirmedAt = lockTime;
+      lastConfirmedAt.set(lockPath, lockTime);
     }
     return created;
   }
@@ -379,9 +417,35 @@ export namespace db_lock {
   }
 
   /**
-   * Verify that we still own the lock, and recover it if its marker vanished
-   * (temp directory cleaners, or an older version of the extension deleting
-   * markers it does not own).
+   * Remove the markers we still own.
+   *
+   * @param dbPath - The database file path
+   * @param token - Our lock token
+   * @returns true if a marker of ours was removed
+   */
+  function removeOwnMarkers(dbPath: string, token: string): boolean {
+    let removed = false;
+    for (const lockPath of lockPaths(dbPath)) {
+      try {
+        // Move the marker aside before deciding: checking it and then
+        // deleting it could delete a lock another instance just took over
+        removed =
+          moveAsideIfExpected(
+            lockPath,
+            (moved) => moved?.token === token,
+            token,
+          ) === "removed" || removed;
+      } catch (err) {
+        logger.error(
+          `Failed to release database lock: ${(err as Error).message}`,
+        );
+      }
+    }
+    return removed;
+  }
+
+  /**
+   * Verify that we still own every marker.
    *
    * @returns true if we hold the lock
    */
@@ -389,9 +453,28 @@ export namespace db_lock {
     if (!databasePath || !ownToken) {
       return false;
     }
-    const lockPath = getLockFilePath(databasePath);
+    const dbPath = databasePath;
+    const token = ownToken;
+    if (lockPaths(dbPath).every((lockPath) => verifyMarker(lockPath, token))) {
+      return true;
+    }
+    // Do not keep other instances out with the markers we still have
+    removeOwnMarkers(dbPath, token);
+    return false;
+  }
+
+  /**
+   * Verify that we still own a marker, and recover it if it vanished (temp
+   * directory cleaners, or an older version of the extension deleting markers
+   * it does not own).
+   *
+   * @param lockPath - The lock file path
+   * @param token - Our lock token
+   * @returns true if we hold the marker
+   */
+  function verifyMarker(lockPath: string, token: string): boolean {
     const metadata = readLockFile(lockPath);
-    if (metadata?.token === ownToken) {
+    if (metadata?.token === token) {
       if (now() - metadata.lockTime <= LOCK_SAFE_AGE_MS) {
         return true;
       }
@@ -401,8 +484,8 @@ export namespace db_lock {
       // exactly one of us ends up with the lock.
       try {
         if (
-          removeStaleLock(lockPath, metadata, ownToken) &&
-          tryCreateLock(lockPath, ownToken)
+          removeStaleLock(lockPath, metadata, token) &&
+          tryCreateLock(lockPath, token)
         ) {
           logger.warn("Database lock had gone stale, renewed it");
           return true;
@@ -421,9 +504,9 @@ export namespace db_lock {
       // enough to be taken over, another instance may have taken it, written
       // the database and released it: our in-memory copy is outdated and
       // writing it would erase that instance's changes.
-      if (now() - lastConfirmedAt <= LOCK_SAFE_AGE_MS) {
+      if (now() - (lastConfirmedAt.get(lockPath) ?? 0) <= LOCK_SAFE_AGE_MS) {
         try {
-          if (tryCreateLock(lockPath, ownToken)) {
+          if (tryCreateLock(lockPath, token)) {
             logger.warn("Database lock file disappeared, recreated it");
             return true;
           }
@@ -456,26 +539,49 @@ export namespace db_lock {
       if (!verifyOwnership() || !databasePath || !ownToken) {
         return;
       }
-      const lockPath = getLockFilePath(databasePath);
-      let tempPath: string | null = null;
-      try {
-        const marker = writeMarkerFile(lockPath, ownToken);
-        tempPath = marker.tempPath;
-        // rename() replaces the marker atomically: readers never see it empty
-        fs.renameSync(tempPath, lockPath);
-        tempPath = null;
-        lastConfirmedAt = marker.lockTime;
-      } catch (err) {
-        logger.warn(
-          `Failed to refresh database lock timestamp: ${(err as Error).message}`,
-        );
-        if (tempPath) {
-          removeQuietly(tempPath);
+      for (const lockPath of lockPaths(databasePath)) {
+        let tempPath: string | null = null;
+        try {
+          const marker = writeMarkerFile(lockPath, ownToken);
+          tempPath = marker.tempPath;
+          // rename() replaces the marker atomically: readers never see it empty
+          fs.renameSync(tempPath, lockPath);
+          tempPath = null;
+          lastConfirmedAt.set(lockPath, marker.lockTime);
+        } catch (err) {
+          logger.warn(
+            `Failed to refresh database lock timestamp: ${(err as Error).message}`,
+          );
+          if (tempPath) {
+            removeQuietly(tempPath);
+          }
         }
       }
     }, LOCK_REFRESH_INTERVAL_MS);
     // Don't keep the extension host event loop alive just for this timer.
     refreshTimer.unref();
+  }
+
+  /**
+   * Create a marker, taking over an abandoned one.
+   *
+   * @param lockPath - The lock file path
+   * @param token - Our lock token
+   * @returns true if we created the marker
+   */
+  function acquireMarker(lockPath: string, token: string): boolean {
+    if (tryCreateLock(lockPath, token)) {
+      return true;
+    }
+    const existing = readLockFile(lockPath);
+    if (
+      isStale(lockPath, existing) &&
+      removeStaleLock(lockPath, existing, token)
+    ) {
+      logger.info("Taking over an abandoned database lock");
+      return tryCreateLock(lockPath, token);
+    }
+    return false;
   }
 
   /**
@@ -489,22 +595,17 @@ export namespace db_lock {
     stopLockRefresh();
     databasePath = dbPath;
     ownToken = null;
-    const lockPath = getLockFilePath(dbPath);
     const token = crypto.randomBytes(12).toString("hex");
 
     try {
-      await fs.promises.mkdir(path.dirname(lockPath), { recursive: true });
-      logger.debug(`Attempting to acquire database lock at: ${lockPath}`);
-
-      let acquired = tryCreateLock(lockPath, token);
-      if (!acquired) {
-        const existing = readLockFile(lockPath);
-        if (
-          isStale(lockPath, existing) &&
-          removeStaleLock(lockPath, existing, token)
-        ) {
-          logger.info("Taking over an abandoned database lock");
-          acquired = tryCreateLock(lockPath, token);
+      let acquired = true;
+      for (const lockPath of lockPaths(dbPath)) {
+        await fs.promises.mkdir(path.dirname(lockPath), { recursive: true });
+        logger.debug(`Attempting to acquire database lock at: ${lockPath}`);
+        acquired = acquireMarker(lockPath, token);
+        if (!acquired) {
+          removeOwnMarkers(dbPath, token);
+          break;
         }
       }
 
@@ -549,25 +650,8 @@ export namespace db_lock {
   export async function releaseLock(): Promise<void> {
     stopLockRefresh();
 
-    if (databasePath && ownToken) {
-      const token = ownToken;
-      try {
-        // Move the marker aside before deciding: checking it and then
-        // deleting it could delete a lock another instance just took over
-        if (
-          moveAsideIfExpected(
-            getLockFilePath(databasePath),
-            (moved) => moved?.token === token,
-            token,
-          ) === "removed"
-        ) {
-          logger.info("Database lock released successfully");
-        }
-      } catch (err) {
-        logger.error(
-          `Failed to release database lock: ${(err as Error).message}`,
-        );
-      }
+    if (databasePath && ownToken && removeOwnMarkers(databasePath, ownToken)) {
+      logger.info("Database lock released successfully");
     }
 
     ownToken = null;
@@ -624,7 +708,7 @@ export namespace db_lock {
     ownToken = null;
     isReadOnlyMode = false;
     databasePath = null;
-    lastConfirmedAt = 0;
+    lastConfirmedAt.clear();
     now = Date.now;
   }
 

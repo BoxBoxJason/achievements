@@ -36,6 +36,15 @@ process.on("message", async (msg) => {
 process.send({ ready: true });
 `;
 
+/** Ages every marker of a database, as when its owner stops refreshing them */
+function ageLock(dbPath: string): void {
+  for (const lockPath of [`${dbPath}.lock`, db_lock.getLockFilePath(dbPath)]) {
+    const marker = JSON.parse(fs.readFileSync(lockPath, "utf8"));
+    marker.lockTime = Date.now() - 60000;
+    fs.writeFileSync(lockPath, JSON.stringify(marker));
+  }
+}
+
 interface LockProcess {
   send(message: object): Promise<Record<string, unknown>>;
   kill(): void;
@@ -344,11 +353,8 @@ suite("Database Lock Test Suite", () => {
 
     test("a stale lock is taken over and its old owner notices", async () => {
       assert.strictEqual(await db_lock.acquireLock(testDbPath), true);
-      const lockPath = db_lock.getLockFilePath(testDbPath);
-      // Our event loop stalls: the marker stops being refreshed
-      const ours = JSON.parse(fs.readFileSync(lockPath, "utf8"));
-      ours.lockTime = Date.now() - 60000;
-      fs.writeFileSync(lockPath, JSON.stringify(ours));
+      // Our event loop stalls: the markers stop being refreshed
+      ageLock(testDbPath);
 
       const [other] = await start(1);
       assert.deepStrictEqual(
@@ -363,9 +369,7 @@ suite("Database Lock Test Suite", () => {
     test("a lock that vanished after going stale is not recreated", async () => {
       assert.strictEqual(await db_lock.acquireLock(testDbPath), true);
       const lockPath = db_lock.getLockFilePath(testDbPath);
-      const ours = JSON.parse(fs.readFileSync(lockPath, "utf8"));
-      ours.lockTime = Date.now() - 60000;
-      fs.writeFileSync(lockPath, JSON.stringify(ours));
+      ageLock(testDbPath);
 
       // Another window takes over, writes the database and closes
       const [other] = await start(1);
@@ -386,10 +390,7 @@ suite("Database Lock Test Suite", () => {
         { acquired: true },
       );
       // ...but the owner stopped refreshing it (hung extension host)
-      const lockPath = db_lock.getLockFilePath(testDbPath);
-      const marker = JSON.parse(fs.readFileSync(lockPath, "utf8"));
-      marker.lockTime = Date.now() - 60000;
-      fs.writeFileSync(lockPath, JSON.stringify(marker));
+      ageLock(testDbPath);
 
       assert.strictEqual(
         await db_lock.acquireLock(testDbPath),
@@ -453,6 +454,20 @@ suite("Database Lock Test Suite", () => {
     await db_lock.releaseLock();
     await db_lock.releaseLock(); // Should not throw
     await db_lock.releaseLock(); // Should not throw
+  });
+
+  test("a live writer in another pid namespace is not taken over", async () => {
+    // Its pid does not exist here
+    fs.writeFileSync(
+      `${testDbPath}.lock`,
+      JSON.stringify({ pID: 2 ** 22 + 1, lockTime: Date.now(), host: "elsewhere" }),
+    );
+    assert.strictEqual(await db_lock.acquireLock(testDbPath), false);
+    assert.strictEqual(
+      fs.existsSync(db_lock.getLockFilePath(testDbPath)),
+      false,
+      "No marker is left behind",
+    );
   });
 
   test("releaseLock without acquireLock should be safe", async () => {
