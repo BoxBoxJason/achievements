@@ -65,3 +65,4 @@ Paths are under `Proofs/`.
 | Multi-cursor pastes never outnumber pastes | `Listeners/Shortcuts/Pastes` |
 | When enabled, the read-only warning means the lock is held elsewhere | `Activation` |
 | A rename is not also a creation and a deletion | `Listeners/Files/Rename` |
+| A watcher event delivered twice counts once | `Listeners/Files/Repeats` |
