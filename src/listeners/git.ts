@@ -520,28 +520,35 @@ export namespace gitListeners {
    *
    * @param {string[]} messages - Reflog entry messages, oldest first
    * @param {boolean} inRebase - Whether a rebase was in progress before them
-   * @returns {{ counts: ReflogCounts, inRebase: boolean }} The counts, and whether a rebase is still in progress after them
+   * @param {boolean} fromPull - Whether that rebase was started by a pull, whose completion is not counted
+   * @returns {{ counts: ReflogCounts, inRebase: boolean, fromPull: boolean }} The counts, and the rebase in progress after them
    *
    * @see _proofs/Proofs/Listeners/Git/Reflog.lean
    */
   export function tallyReflog(
     messages: string[],
     inRebase: boolean,
-  ): { counts: ReflogCounts; inRebase: boolean } {
+    fromPull = false,
+  ): { counts: ReflogCounts; inRebase: boolean; fromPull: boolean } {
     const counts: ReflogCounts = { amend: 0, commit: 0, merge: 0, rebase: 0 };
     for (const message of messages) {
       for (const action of classifyReflogMessage(message)) {
-        if (!inRebase || action === "amend" || action === "rebase") {
+        // A pull that stopped on a conflict finishes as a plain rebase
+        if (
+          action === "rebase" ? !fromPull : !inRebase || action === "amend"
+        ) {
           counts[action]++;
         }
       }
       if (REBASE_START.test(message)) {
         inRebase = true;
+        fromPull = message.startsWith("pull");
       } else if (REBASE_END.test(message)) {
         inRebase = false;
+        fromPull = false;
       }
     }
-    return { counts, inRebase };
+    return { counts, inRebase, fromPull };
   }
 
   /**
@@ -579,6 +586,8 @@ export namespace gitListeners {
     private reflogLastLine: Buffer | undefined;
     /** Whether a rebase was in progress at the last processed reflog entry */
     private inRebase = false;
+    /** Whether that rebase was started by a pull */
+    private fromPull = false;
     /** Worktrees this tracker saw, undefined until the baseline */
     private seenWorktrees: Set<string> | undefined;
     private watchingCommonDir = false;
@@ -746,6 +755,9 @@ export namespace gitListeners {
       if (this.reflogOffset === undefined) {
         this.setReflogBaseline(content);
         this.inRebase = rebaseInProgress(gitDir);
+        this.fromPull =
+          this.inRebase &&
+          tallyReflog(parseReflogMessages(content.toString()), false).fromPull;
         return;
       }
 
@@ -777,9 +789,11 @@ export namespace gitListeners {
       const tally = tallyReflog(
         parseReflogMessages(new TextDecoder().decode(appended.subarray(0, end))),
         this.inRebase,
+        this.fromPull,
       );
       // A rebase stopped with `git rebase --quit` writes no end entry
       this.inRebase = tally.inRebase && rebaseInProgress(gitDir);
+      this.fromPull = tally.fromPull;
       const { counts } = tally;
 
       if (counts.commit > 0) {

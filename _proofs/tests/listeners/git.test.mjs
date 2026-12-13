@@ -45,3 +45,8 @@ test("Git.every_pull_start_recognized: replayed commits are not counted", async 
   assert.equal((await conflictedPull(["origin", "main"], true)).commit, 0);
   assert.equal((await conflictedPull([], true)).commit, 0);
 });
+
+test("Git.pull_completion_not_counted: a conflicted pull is not a rebase", async () => {
+  assert.equal((await conflictedPull([], false)).rebase, 0);
+  assert.equal((await conflictedPull(["origin", "main"], true)).rebase, 0);
+});

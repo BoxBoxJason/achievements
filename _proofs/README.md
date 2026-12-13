@@ -68,3 +68,4 @@ Paths are under `Proofs/`.
 | The start of a `git pull` rebase is recognized whatever its arguments | `Listeners/Git/Rebase` |
 | Focused time is counted, however many focus events arrive | `Listeners/Time/Focus` |
 | Errors cleared by closing or deleting a file are not counted as fixed | `Listeners/Files/Diagnostics` |
+| Pulls are not counted as rebases, conflicted or not | `Listeners/Git/Rebase` |
