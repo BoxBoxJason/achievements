@@ -45,7 +45,7 @@ Paths are under `Proofs/`.
 | Two windows taking over an abandoned lock: the winner keeps it | `Database/Lock/Exclusivity` |
 | The lock file can be created for every database path | `Database/Lock/FileName` |
 | A crash during a save leaves the old or the new database | `Database/Persistence/Save` |
-| The final flush writes everything counted before it | `Database/Persistence/Save` |
+| Everything counted before the database closes is written | `Database/Persistence/Save` |
 | Upgrades reach the latest schema and run once | `Database/Migrations/Upgrade` |
 | Memory and table agree outside the dirty set; flush loses nothing | `Database/Progression/Store` |
 | Stopping the check at the first unmet tier skips no unlock | `Database/Progression/Dependents` |
