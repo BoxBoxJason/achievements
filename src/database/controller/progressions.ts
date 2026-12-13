@@ -43,6 +43,40 @@ export namespace ProgressionController {
   }
 
   /**
+   * Unlock every achievement the stored progressions already satisfy. An
+   * update only checks the progressions it raised, which misses thresholds
+   * added by a new version or passed by another one.
+   *
+   * @memberof achievements
+   * @function unlockCompletedAchievements
+   *
+   * @returns {Promise<void>}
+   *
+   * @see _proofs/Proofs/Database/Achievement/Completeness.lean
+   */
+  export async function unlockCompletedAchievements(): Promise<void> {
+    try {
+      const progressions = await Progression.getProgressions({});
+      const unlocked = await Progression.achieveCompletedAchievements(
+        progressions.flatMap((progression) => progression.id ?? []),
+      );
+      await Promise.all(
+        unlocked.map((achievement) =>
+          awardAchievement(achievement).catch((err: unknown) => {
+            logger.error(
+              `Failed to award achievement "${achievement.title}": ${String(err)}`,
+            );
+          }),
+        ),
+      );
+    } catch (error) {
+      logger.error(
+        `Failed to unlock completed achievements: ${(error as Error).message}`,
+      );
+    }
+  }
+
+  /**
    * Increase the progression value of a criteria and check if any achievements have been unlocked
    *
    * @memberof achievements

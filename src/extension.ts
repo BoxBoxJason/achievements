@@ -5,6 +5,7 @@
  */
 import * as vscode from "vscode";
 import { db_model } from "./database/model/model";
+import { ProgressionController } from "./database/controller/progressions";
 import { config } from "./config/config";
 import { AchievementsWebview } from "./views/management";
 import { registerAchievementsStatusBar } from "./views/statusbar";
@@ -91,6 +92,10 @@ export async function activate(context: vscode.ExtensionContext) {
       );
       return;
     }
+  }
+
+  if (hasWriteAccess) {
+    await ProgressionController.unlockCompletedAchievements();
   }
 
   // ==================== LISTENERS ====================
