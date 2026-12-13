@@ -22,74 +22,175 @@ theorem rename_before_stale {lockTime check rename : Nat}
     (fresh : check - lockTime ≤ 10000) (prompt : rename - check ≤ 5000) :
     ¬ rename - lockTime > 15000 := by omega
 
-/-! ## Takeover of a stale marker (`acquireLock`) -/
+/-! ## Takeover of a stale marker (`acquireLock`, `removeMarkerIfExpected`)
 
-/-- Marker content: the abandoned one, or the fresh one of instance `i` -/
+Any number of instances, any interleaving of their syscalls, starting from an
+abandoned marker. Assumes a claim holder is not paused for 15 s, after which
+its claim is stepped over. -/
+
 inductive Marker where
   | stale
   | fresh (i : Nat)
   deriving DecidableEq
 
-structure Instance where
-  /-- Next step, 5 once finished -/
-  pc : Nat := 0
-  seen : Option Marker := none
-  aside : Option Marker := none
-  acquired : Bool := false
-  deriving DecidableEq
-
 structure World where
   file : Option Marker
-  instances : List Instance
-  deriving DecidableEq
+  claim : Option Nat
+  /-- 0 create, 1 read, 2 claim, 3 read again, 4 unlink, 5 release, 6 create, 7 done -/
+  pc : Nat → Nat
+  acquired : Nat → Bool
 
-/-- One syscall of instance `i`: create, read, move aside, compare and restore, create -/
+def set {α : Type} (f : Nat → α) (i : Nat) (v : α) : Nat → α := fun j => if j = i then v else f j
+
+def create (w : World) (i next : Nat) : World :=
+  match w.file with
+  | none => { w with file := some (.fresh i), pc := set w.pc i 7, acquired := set w.acquired i true }
+  | some _ => { w with pc := set w.pc i next }
+
+/-- One syscall of instance `i` -/
 def step (w : World) (i : Nat) : World :=
-  match w.instances[i]? with
-  | none => w
-  | some s =>
-    let put (file : Option Marker) (s : Instance) : World :=
-      { file, instances := w.instances.set i s }
-    let create (next : Nat) : World :=
-      match w.file with
-      | none => put (some (.fresh i)) { s with pc := 5, acquired := true }
-      | some _ => put w.file { s with pc := next }
-    match s.pc with
-    | 0 => create 1
-    | 1 => match w.file with
-      | some (.fresh _) => put w.file { s with pc := 5 }
-      | m => put w.file { s with pc := 2, seen := m }
-    | 2 => put none { s with pc := if w.file.isSome then 3 else 4, aside := w.file }
-    | 3 =>
-      if s.aside = s.seen then put w.file { s with pc := 4, aside := none }
-      else put (w.file <|> s.aside) { s with pc := 5, aside := none }
-    | 4 => create 5
-    | _ => w
+  match w.pc i with
+  | 0 => create w i 1
+  | 1 => match w.file with
+    | some .stale => { w with pc := set w.pc i 2 }
+    | none => { w with pc := set w.pc i 6 }
+    | some (.fresh _) => { w with pc := set w.pc i 7 }
+  | 2 => match w.claim with
+    | none => { w with claim := some i, pc := set w.pc i 3 }
+    | some _ => { w with pc := set w.pc i 7 }
+  | 3 => if w.file = some .stale then { w with pc := set w.pc i 4 }
+         else { w with pc := set w.pc i 5 }
+  | 4 => { w with file := none, pc := set w.pc i 5 }
+  | 5 => { w with claim := none, pc := set w.pc i 6 }
+  | 6 => create w i 7
+  | _ => w
 
-def run (w : World) (schedule : List Nat) : World := schedule.foldl step w
+def abandoned : World := ⟨some .stale, none, fun _ => 0, fun _ => false⟩
 
-def abandoned (n : Nat) : World := ⟨some .stale, List.replicate n {}⟩
+structure Invariant (w : World) : Prop where
+  kept : ∀ i, w.acquired i = true → w.file = some (.fresh i)
+  claimed : ∀ i, w.pc i = 3 ∨ w.pc i = 4 ∨ w.pc i = 5 → w.claim = some i
+  verified : ∀ i, w.pc i = 4 → w.file = some .stale
 
-/-- Every instance that believes it acquired the lock still has its marker -/
-def Kept (w : World) : Bool :=
-  (List.range w.instances.length).all fun i =>
-    !(w.instances[i]?.any Instance.acquired) || w.file == some (.fresh i)
+private theorem create_invariant {w : World} (h : Invariant w) (i next : Nat)
+    (hn : next = 1 ∨ next = 7) : Invariant (create w i next) := by
+  unfold create
+  split
+  · rename_i hf
+    have nobody : ∀ j, w.acquired j = false := fun j => by
+      cases ha : w.acquired j
+      · rfl
+      · have := h.kept j ha; simp [hf] at this
+    refine ⟨fun j hj => ?_, fun j hj => ?_, fun j hj => ?_⟩
+    · by_cases e : j = i
+      · simp [e]
+      · simp [set, e, nobody] at hj
+    · by_cases e : j = i
+      · simp [set, e] at hj
+      · exact h.claimed j (by simpa [set, e] using hj)
+    · by_cases e : j = i
+      · simp [set, e] at hj
+      · have := h.verified j (by simpa [set, e] using hj); simp [hf] at this
+  · refine ⟨h.kept, fun j hj => ?_, fun j hj => ?_⟩
+    · by_cases e : j = i
+      · rcases hn with rfl | rfl <;> simp [set, e] at hj
+      · exact h.claimed j (by simpa [set, e] using hj)
+    · by_cases e : j = i
+      · rcases hn with rfl | rfl <;> simp [set, e] at hj
+      · exact h.verified j (by simpa [set, e] using hj)
 
-/-- Every interleaving of two instances with `a` and `b` steps left -/
-def schedules : Nat → Nat → Nat → List (List Nat)
-  | 0, _, _ => [[]]
-  | fuel + 1, a, b =>
-    (if 0 < a then (schedules fuel (a - 1) b).map (0 :: ·) else []) ++
-      (if 0 < b then (schedules fuel a (b - 1)).map (1 :: ·) else [])
+/-- A step that only moves `i` to a place needing nothing -/
+private theorem move_invariant {w : World} (h : Invariant w) (i next : Nat)
+    (hn : next = 2 ∨ next = 6 ∨ next = 7) : Invariant { w with pc := set w.pc i next } := by
+  refine ⟨h.kept, fun j hj => ?_, fun j hj => ?_⟩
+  · by_cases e : j = i
+    · rcases hn with rfl | rfl | rfl <;> simp [set, e] at hj
+    · exact h.claimed j (by simpa [set, e] using hj)
+  · by_cases e : j = i
+    · rcases hn with rfl | rfl | rfl <;> simp [set, e] at hj
+    · exact h.verified j (by simpa [set, e] using hj)
 
-/-- The 252 ways to interleave two acquisitions of five steps -/
-theorem schedules_complete : (schedules 10 5 5).length = 252 := by decide +kernel
+theorem step_invariant {w : World} (h : Invariant w) (i : Nat) : Invariant (step w i) := by
+  unfold step
+  split
+  · exact create_invariant h i 1 (.inl rfl)
+  · split
+    · exact move_invariant h i 2 (.inl rfl)
+    · exact move_invariant h i 6 (.inr (.inl rfl))
+    · exact move_invariant h i 7 (.inr (.inr rfl))
+  · split
+    · rename_i hc
+      have free : ∀ j, ¬ (w.pc j = 3 ∨ w.pc j = 4 ∨ w.pc j = 5) := fun j hj => by
+        have := h.claimed j hj; simp [hc] at this
+      refine ⟨h.kept, fun j hj => ?_, fun j hj => ?_⟩
+      · by_cases e : j = i
+        · simp [e]
+        · exact absurd (by simpa [set, e] using hj) (free j)
+      · by_cases e : j = i
+        · simp [set, e] at hj
+        · exact h.verified j (by simpa [set, e] using hj)
+    · exact move_invariant h i 7 (.inr (.inr rfl))
+  · rename_i hp
+    have mine := h.claimed i (.inl hp)
+    split
+    · rename_i hf
+      refine ⟨h.kept, fun j hj => ?_, fun j hj => ?_⟩
+      · by_cases e : j = i
+        · simpa [e] using mine
+        · exact h.claimed j (by simpa [set, e] using hj)
+      · by_cases e : j = i
+        · exact hf
+        · exact h.verified j (by simpa [set, e] using hj)
+    · refine ⟨h.kept, fun j hj => ?_, fun j hj => ?_⟩
+      · by_cases e : j = i
+        · simpa [e] using mine
+        · exact h.claimed j (by simpa [set, e] using hj)
+      · by_cases e : j = i
+        · simp [set, e] at hj
+        · exact h.verified j (by simpa [set, e] using hj)
+  · rename_i hp
+    have mine := h.claimed i (.inr (.inl hp))
+    have old := h.verified i hp
+    refine ⟨fun j hj => ?_, fun j hj => ?_, fun j hj => ?_⟩
+    · have := h.kept j hj; simp [old] at this
+    · by_cases e : j = i
+      · simpa [e] using mine
+      · exact h.claimed j (by simpa [set, e] using hj)
+    · by_cases e : j = i
+      · simp [set, e] at hj
+      · have other := h.claimed j (.inr (.inl (by simpa [set, e] using hj)))
+        rw [mine] at other
+        exact absurd (Option.some.inj other).symm e
+  · rename_i hp
+    have mine := h.claimed i (.inr (.inr hp))
+    have only : ∀ j, j ≠ i → ¬ (w.pc j = 3 ∨ w.pc j = 4 ∨ w.pc j = 5) := fun j e hj => by
+      have other := h.claimed j hj
+      rw [mine] at other
+      exact e (Option.some.inj other).symm
+    refine ⟨h.kept, fun j hj => ?_, fun j hj => ?_⟩
+    · by_cases e : j = i
+      · simp [set, e] at hj
+      · exact absurd (by simpa [set, e] using hj) (only j e)
+    · by_cases e : j = i
+      · simp [set, e] at hj
+      · exact h.verified j (by simpa [set, e] using hj)
+  · exact create_invariant h i 7 (.inr rfl)
+  · exact h
 
-/-- Two instances taking over the same abandoned lock: the winner keeps it, in
-every interleaving -/
-theorem two_contenders_safe :
-    (schedules 10 5 5).all (fun s => Kept (run (abandoned 2) s)) = true := by
-  decide +kernel
+/-- Every instance that returned "acquired" still has its marker, for any
+number of instances and any interleaving -/
+theorem winner_keeps_lock (schedule : List Nat) :
+    ∀ i, (schedule.foldl step abandoned).acquired i = true →
+      (schedule.foldl step abandoned).file = some (.fresh i) := by
+  have run : ∀ (l : List Nat) (w : World), Invariant w → Invariant (l.foldl step w) := by
+    intro l
+    induction l with
+    | nil => exact fun _ h => h
+    | cons i rest ih => exact fun w h => ih _ (step_invariant h i)
+  have start : Invariant abandoned :=
+    ⟨fun i h => by simp [abandoned] at h, fun i h => by simp [abandoned] at h,
+      fun i h => by simp [abandoned] at h⟩
+  exact (run schedule abandoned start).kept
 
 /-! ## Instances sharing a database -/
 
