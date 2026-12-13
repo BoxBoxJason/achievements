@@ -22,7 +22,8 @@ Assumed, not proven:
 - Database operations await no I/O, so one event handler's update and
   achievement check never interleave with another's.
 - `link` and `rename` are atomic, and `fsync` persists the file.
-- A database rename completes within 5 s of the lock check.
+- The process is not suspended for 5 s between the lock check and the database
+  rename that follows it.
 - Windows sharing a database see each other's files and have close clocks.
 - Template titles never change: unlock rows are keyed by title.
 

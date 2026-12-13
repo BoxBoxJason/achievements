@@ -17,7 +17,8 @@ theorem holds_exclusive {marker : Option Nat} {i j : Nat}
 
 /-- The marker passed the check no older than 10 s and the rename ran within
 5 s of the check: the marker was not stale (15 s) when the database changed.
-`rename` is asynchronous, so the 5 s bound is an assumption. -/
+`renameSync` follows the check with no await, so the 5 s bound only fails if
+the process is suspended, or the syscall itself stalls, for that long. -/
 theorem rename_before_stale {lockTime check rename : Nat}
     (fresh : check - lockTime ≤ 10000) (prompt : rename - check ≤ 5000) :
     ¬ rename - lockTime > 15000 := by omega

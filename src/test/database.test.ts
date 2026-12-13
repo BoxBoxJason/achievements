@@ -2,6 +2,7 @@ import * as assert from "node:assert";
 import * as vscode from "vscode";
 import * as path from "node:path";
 import * as fs from "node:fs";
+import { createRequire } from "node:module";
 import { db_model } from "../database/model/model";
 import { db_lock } from "../database/lock";
 import initSqlJs from "sql.js";
@@ -131,7 +132,10 @@ suite("Database Model Test Suite", () => {
 
     // Count the saves in flight between opening their temporary file and
     // renaming it over the database
-    const { open, rename } = fs.promises;
+    const { open } = fs.promises;
+    // The namespace import is read-only: patch the module itself
+    const nodeFs = createRequire(__filename)("node:fs") as typeof fs;
+    const { renameSync } = nodeFs;
     let inFlight = 0;
     let maxInFlight = 0;
     fs.promises.open = (async (...args: Parameters<typeof open>) => {
@@ -141,15 +145,15 @@ suite("Database Model Test Suite", () => {
       }
       return handle;
     }) as typeof open;
-    fs.promises.rename = (async (...args: Parameters<typeof rename>) => {
+    nodeFs.renameSync = (...args: Parameters<typeof renameSync>) => {
       try {
-        return await rename(...args);
+        renameSync(...args);
       } finally {
         if (String(args[0]).endsWith(".tmp")) {
           inFlight--;
         }
       }
-    }) as typeof rename;
+    };
     try {
       const saves: Promise<void>[] = [];
       for (let i = 0; i < 10; i++) {
@@ -161,7 +165,7 @@ suite("Database Model Test Suite", () => {
       await Promise.all(saves);
     } finally {
       fs.promises.open = open;
-      fs.promises.rename = rename;
+      nodeFs.renameSync = renameSync;
     }
     assert.strictEqual(maxInFlight, 1, "Saves must never overlap");
 
