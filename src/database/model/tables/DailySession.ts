@@ -66,6 +66,33 @@ export class DailySession {
     }
   }
 
+  /**
+   * Counts the consecutive days with time spent that end on a date
+   *
+   * @param lastDate - The last day of the run, YYYY-MM-DD
+   * @returns The length of the run, 0 when nothing was spent on that day
+   */
+  static async countConsecutiveDays(lastDate: string): Promise<number> {
+    const db = await db_model.getDB();
+    const rows = db_model.getAll<{ date: string }>(
+      db,
+      `SELECT date FROM daily_sessions
+      WHERE duration > 0 AND date <= ?
+      ORDER BY date DESC`,
+      [lastDate],
+    );
+    const day = new Date(`${lastDate}T00:00:00Z`);
+    let count = 0;
+    for (const row of rows) {
+      if (row.date !== day.toISOString().split("T")[0]) {
+        break;
+      }
+      count++;
+      day.setUTCDate(day.getUTCDate() - 1);
+    }
+    return count;
+  }
+
   public static readonly INSERT_QUERY = `
   INSERT INTO daily_sessions (date, duration) VALUES (?, ?)
   ON CONFLICT(date) DO UPDATE SET duration = duration + excluded.duration`;
