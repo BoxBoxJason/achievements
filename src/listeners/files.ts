@@ -65,6 +65,33 @@ export function shouldIgnoreUri(uri: vscode.Uri): boolean {
   return ignoredFileNames.has(fileName);
 }
 
+/** How long after a rename the watcher may still report it */
+const RENAME_ECHO_MS = 5000;
+
+type WatchedChange = "create" | "delete";
+
+// Watcher events a rename causes: expiry time by path
+const renameEchoes: Record<WatchedChange, Map<string, number>> = {
+  create: new Map(),
+  delete: new Map(),
+};
+
+/**
+ * Whether a watcher event only reports a rename. Any other event ends the
+ * opposite expectation for its path.
+ *
+ * @param {WatchedChange} change - What the watcher reported
+ * @param {vscode.Uri} uri - The reported resource
+ * @returns {boolean} True if the event must not be counted
+ */
+function isRenameEcho(change: WatchedChange, uri: vscode.Uri): boolean {
+  if (Date.now() <= (renameEchoes[change].get(uri.fsPath) ?? 0)) {
+    return true;
+  }
+  renameEchoes[change === "create" ? "delete" : "create"].delete(uri.fsPath);
+  return false;
+}
+
 /**
  * File related events listeners functions and handlers
  *
@@ -101,6 +128,11 @@ export namespace fileListeners {
       );
       resourcesWatcher.onDidDelete(
         handleDeleteEvent,
+        null,
+        context.subscriptions,
+      );
+      vscode.workspace.onWillRenameFiles(
+        handleWillRenameEvent,
         null,
         context.subscriptions,
       );
@@ -151,7 +183,7 @@ export namespace fileListeners {
    * @returns {Promise<void>}
    */
   export async function handleCreateEvent(uri: vscode.Uri): Promise<void> {
-    if (shouldIgnoreUri(uri)) {
+    if (isRenameEcho("create", uri) || shouldIgnoreUri(uri)) {
       return;
     }
 
@@ -188,13 +220,40 @@ export namespace fileListeners {
    * @returns {Promise<void>}
    */
   export async function handleDeleteEvent(uri: vscode.Uri): Promise<void> {
-    if (shouldIgnoreUri(uri)) {
+    if (isRenameEcho("delete", uri) || shouldIgnoreUri(uri)) {
       return;
     }
 
     await ProgressionController.increaseProgression(
       constants.criteria.RESOURCE_DELETED,
     );
+  }
+
+  /**
+   * Remember the watcher events an upcoming rename will cause, so the rename
+   * is not also counted as a creation and a deletion
+   *
+   * @memberof fileListeners
+   *
+   * @param {vscode.FileWillRenameEvent} event - Files about to be renamed
+   *
+   * @see _proofs/Proofs/Listeners/Files/Rename.lean
+   */
+  export function handleWillRenameEvent(
+    event: Pick<vscode.FileWillRenameEvent, "files">,
+  ): void {
+    const now = Date.now();
+    for (const echoes of Object.values(renameEchoes)) {
+      for (const [path, expires] of echoes) {
+        if (expires < now) {
+          echoes.delete(path);
+        }
+      }
+    }
+    for (const { oldUri, newUri } of event.files) {
+      renameEchoes.delete.set(oldUri.fsPath, now + RENAME_ECHO_MS);
+      renameEchoes.create.set(newUri.fsPath, now + RENAME_ECHO_MS);
+    }
   }
 
   /**
