@@ -5,6 +5,21 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.9.0] - 2026-12-13
+
+### Changed
+- Prepare 0.9.0 release
+- Fetch full history to generate release notes
+- Link icons in achievements overview by @BoxBoxJason
+- Keep progressions and the achievement catalog in memory by @BoxBoxJason in [#123](https://github.com/BoxBoxJason/achievements/pull/123)
+- Skip seeding an up to date catalog on startup by @BoxBoxJason in [#122](https://github.com/BoxBoxJason/achievements/pull/122)
+- Look up completed achievements from the updated progressions by @BoxBoxJason in [#121](https://github.com/BoxBoxJason/achievements/pull/121)
+- Migrate Renovate config by @renovate[bot] in [#120](https://github.com/BoxBoxJason/achievements/pull/120)
+- Update softprops/action-gh-release action to v3.0.4 by @renovate[bot]
+
+### Fixed
+- Compare numeric progressions as numbers when maximizing by @BoxBoxJason in [#125](https://github.com/BoxBoxJason/achievements/pull/125)
+
 ## [0.8.0] - 2026-11-04
 
 ### Added
@@ -291,6 +306,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### New Contributors
 * @BoxBoxJason made their first contribution
 
+[0.9.0]: https://github.com/BoxBoxJason/achievements/compare/0.8.0...0.9.0
 [0.8.0]: https://github.com/BoxBoxJason/achievements/compare/0.7.1...0.8.0
 [0.7.1]: https://github.com/BoxBoxJason/achievements/compare/0.7.0...0.7.1
 [0.7.0]: https://github.com/BoxBoxJason/achievements/compare/0.6.0...0.7.0
