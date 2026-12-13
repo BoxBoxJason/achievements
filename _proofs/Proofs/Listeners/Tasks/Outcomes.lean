@@ -7,12 +7,33 @@ Models `onDidEndTerminalShellExecution` in `src/listeners/tasks.ts`.
 
 namespace Tasks
 
-/-- `(total, successful, failed)` -/
-def record (s : Nat × Nat × Nat) (exitCode : Option Int) : Nat × Nat × Nat :=
-  if exitCode = some 0 then (s.1 + 1, s.2.1 + 1, s.2.2) else (s.1 + 1, s.2.1, s.2.2 + 1)
+structure Counters where
+  total : Nat := 0
+  successful : Nat := 0
+  failed : Nat := 0
 
-theorem total_is_sum (s : Nat × Nat × Nat) (code : Option Int) (h : s.1 = s.2.1 + s.2.2) :
-    (record s code).1 = (record s code).2.1 + (record s code).2.2 := by
-  unfold record; split <;> simp <;> omega
+def record (s : Counters) : Option Int → Counters
+  | none => { s with total := s.total + 1 }
+  | some code =>
+    if code = 0 then { s with total := s.total + 1, successful := s.successful + 1 }
+    else { s with total := s.total + 1, failed := s.failed + 1 }
+
+/-- Outcomes never outnumber commands -/
+theorem outcomes_le_total (s : Counters) (code : Option Int)
+    (h : s.successful + s.failed ≤ s.total) :
+    (record s code).successful + (record s code).failed ≤ (record s code).total := by
+  unfold record
+  split
+  · simp; omega
+  · split <;> simp <;> omega
+
+/-- A command counted as failed exited with a non-zero code -/
+theorem failed_means_nonzero (s : Counters) (code : Option Int)
+    (h : (record s code).failed ≠ s.failed) : ∃ c, code = some c ∧ c ≠ 0 := by
+  cases code with
+  | none => simp [record] at h
+  | some c =>
+    refine ⟨c, rfl, fun zero => ?_⟩
+    simp [record, zero] at h
 
 end Tasks

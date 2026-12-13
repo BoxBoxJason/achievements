@@ -39,7 +39,8 @@ export namespace taskListeners {
             await ProgressionController.increaseProgression(
               constants.criteria.SUCCESSFUL_TERMINAL_TASKS
             );
-          } else {
+          } else if (event.exitCode !== undefined) {
+            // undefined: shell integration could not tell
             await ProgressionController.increaseProgression(
               constants.criteria.FAILED_TERMINAL_TASKS
             );

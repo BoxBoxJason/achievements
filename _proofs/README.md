@@ -59,7 +59,7 @@ Paths are under `Proofs/`.
 | One night owl / early bird session per local date | `Listeners/Time/OncePerDay` |
 | Reflog counts ignore batching; appended entries are read once | `Listeners/Git/Reflog` |
 | A branch or worktree is counted once | `Listeners/Git/CountOnce` |
-| Commands = successful + failed | `Listeners/Tasks/Outcomes` |
+| A failed command exited non-zero; outcomes never outnumber commands | `Listeners/Tasks/Outcomes` |
 | Comment lines never outnumber lines | `Listeners/Files/Lines` |
 | Multi-cursor pastes never outnumber pastes | `Listeners/Shortcuts/Pastes` |
 | The read-only warning means another window holds the lock | `Activation` |
