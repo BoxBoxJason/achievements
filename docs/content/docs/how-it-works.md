@@ -30,9 +30,7 @@ That path is deterministic across every devcontainer you connect to, so you can 
 
 Adjust the remote user's home directory in `target` to match your container image (e.g. `/root` instead of `/home/vscode`), and use the same `source` across devcontainer configs to share one database between all of them.
 
-{{< callout type="warning" >}}
-Only open one devcontainer at a time against a shared database. The write lock file lives under the container's own temp directory rather than next to the database, so two containers open simultaneously against the same mounted database won't see each other's lock and could both attempt to write at once.
-{{< /callout >}}
+The lock is kept next to the database, so of several containers open on the same mounted database, only one writes and the others are read-only.
 
 ## Network access
 

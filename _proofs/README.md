@@ -23,7 +23,7 @@ Assumed, not proven:
   achievement check never interleave with another's.
 - `link` and `rename` are atomic, and `fsync` persists the file.
 - A database rename completes within 5 s of the lock check.
-- Every window shares one temp directory and PID namespace.
+- Windows sharing a database see each other's files and have close clocks.
 - Template titles never change: unlock rows are keyed by title.
 
 The list of invariants was drawn up by reading `src/`; nothing proves it is
@@ -71,3 +71,4 @@ Paths are under `Proofs/`.
 | Pulls are not counted as rebases, conflicted or not | `Listeners/Git/Rebase` |
 | After activation, every reached threshold is unlocked | `Database/Achievement/Completeness` |
 | The two week window holds 14 days | `Database/Time/Windows` |
+| Every window writing a database contends for the same lock | `Database/Lock/Exclusivity` |
