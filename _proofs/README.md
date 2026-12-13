@@ -43,7 +43,7 @@ Paths are under `Proofs/`.
 | At most one window passes the lock check at any instant | `Database/Lock/Exclusivity` |
 | A lock checked fresh is not stale at a prompt rename | `Database/Lock/Exclusivity` |
 | Two windows taking over an abandoned lock: the winner keeps it | `Database/Lock/Exclusivity` |
-| The lock file can be created iff the database path is ≤ 153 bytes | `Database/Lock/FileName` |
+| The lock file can be created for every database path | `Database/Lock/FileName` |
 | A crash during a save leaves the old or the new database | `Database/Persistence/Save` |
 | The final flush writes everything counted before it | `Database/Persistence/Save` |
 | Upgrades reach the latest schema and run once | `Database/Migrations/Upgrade` |
