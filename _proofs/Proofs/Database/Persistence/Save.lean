@@ -42,11 +42,15 @@ theorem save_crash_atomic (crash : Nat) :
   | 0 | 1 | 2 | 3 => decide
   | n + 4 => simp [save, apply]
 
-/-- A damaged file is moved aside before the next save overwrites it -/
-def backup (damaged : Nat) (renameSucceeds : Bool) : Option Nat :=
-  if renameSucceeds then some damaged else none
+/-- `(database, backup)` after activating on a damaged file: it is moved aside
+and replaced, or activation fails and nothing is written -/
+def activate (damaged fresh : Nat) (renameSucceeds : Bool) : Nat × Option Nat :=
+  if renameSucceeds then (fresh, some damaged) else (damaged, none)
 
-theorem damaged_file_kept (damaged : Nat) : backup damaged true = some damaged := rfl
+theorem damaged_file_always_kept (damaged fresh : Nat) (renameSucceeds : Bool) :
+    (activate damaged fresh renameSucceeds).1 = damaged ∨
+      (activate damaged fresh renameSucceeds).2 = some damaged := by
+  cases renameSucceeds <;> simp [activate]
 
 /-! ## Shutdown -/
 

@@ -73,3 +73,4 @@ Paths are under `Proofs/`.
 | The two week window holds 14 days | `Database/Time/Windows` |
 | Every window writing a database contends for the same lock | `Database/Lock/Exclusivity` |
 | A changed ignore setting applies whichever listeners are enabled | `Listeners/Files/Ignore` |
+| A damaged database is never overwritten without a backup | `Database/Persistence/Save` |
