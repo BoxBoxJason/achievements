@@ -233,6 +233,7 @@ export namespace timeListeners {
       dailySession = await getCurrentDailySession();
       await dailySession.increase(sessionDuration);
       await trackRemoteTimeSpent(sessionDuration);
+      await TimeSpentController.updateConnectionStreak();
     }
     logger.debug("Time listeners deactivated");
   }

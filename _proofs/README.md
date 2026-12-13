@@ -55,7 +55,7 @@ Paths are under `Proofs/`.
 | Unlocked tiers are a prefix; one achievable tier per chain | `Database/Achievement/Chains` |
 | Pages are bounded (limit > 0) and neither skip nor repeat | `Database/Achievement/Pagination` |
 | Wider time windows never count less (no negative duration) | `Database/Time/Windows` |
-| The streak is the true run if every active day gets a call; best ≥ current | `Database/Time/Streak` |
+| The streak is the number of consecutive active days; best ≥ current | `Database/Time/Streak` |
 | One night owl / early bird session per UTC date | `Listeners/Time/OncePerDay` |
 | Reflog counts ignore batching; appended entries are read once | `Listeners/Git/Reflog` |
 | A branch or worktree is counted once | `Listeners/Git/CountOnce` |

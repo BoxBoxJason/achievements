@@ -116,14 +116,6 @@ export namespace TimeSpentController {
       return;
     }
 
-    // Get yesterday's session
-    const yesterdayDate = new Date(currentDate);
-    yesterdayDate.setUTCDate(yesterdayDate.getUTCDate() - 1);
-    const yesterdayDateString = yesterdayDate.toISOString().split("T")[0];
-
-    const yesterdaySession =
-      await DailySession.getOrCreate(yesterdayDateString);
-
     const currentStreakProgression = (
       await Progression.getProgressions({
         name: constants.criteria.CURRENT_CONNECTION_STREAK,
@@ -133,7 +125,10 @@ export namespace TimeSpentController {
       ? Number.parseInt(String(currentStreakProgression.value)) || 0
       : 0;
 
-    const newStreak = yesterdaySession.duration > 0 ? currentStreak + 1 : 1;
+    // Counted from the sessions: a day recorded without a call to this
+    // function (at shutdown) neither is lost nor hides a gap
+    const newStreak =
+      await DailySession.countConsecutiveDays(currentDateString);
 
     // Update current streak
     await ProgressionController.updateProgression(
