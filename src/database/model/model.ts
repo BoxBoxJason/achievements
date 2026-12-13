@@ -31,6 +31,8 @@ let isInitializing = false;
 // (e.g. keystrokes) into a single full-DB export/write.
 const SAVE_DEBOUNCE_MS = 2000;
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
+// Number of mutations announced through scheduleSave()
+let changeCount = 0;
 // Tail of the queue of database saves, so that they never overlap
 let saveChain: Promise<void> = Promise.resolve();
 // Suffix of the temporary files database saves are written to
@@ -356,6 +358,7 @@ export namespace db_model {
    * @returns {void}
    */
   export function scheduleSave(): void {
+    changeCount++;
     if (saveTimer) {
       return;
     }
@@ -453,13 +456,21 @@ export namespace db_model {
    * @function deactivate
    *
    * @returns {Promise<void>}
+   *
+   * @see _proofs/Proofs/Database/Persistence/Save.lean
    */
   export async function deactivate(): Promise<void> {
     // Reset initialization flag on deactivation
     isInitializing = false;
 
     if (DB && !db_lock.isReadOnly()) {
-      await flushPendingSave();
+      // Events keep arriving while a save awaits I/O: save until none did.
+      // Nothing may await between the last check and close().
+      let saved: number;
+      do {
+        saved = changeCount;
+        await flushPendingSave();
+      } while (saved !== changeCount);
     }
 
     if (DB) {

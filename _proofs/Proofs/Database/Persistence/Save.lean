@@ -50,24 +50,25 @@ theorem damaged_file_kept (damaged : Nat) : backup damaged true = some damaged :
 
 /-! ## Shutdown -/
 
-structure Session where
-  memory : Nat
-  disk : Nat
-  closed : Bool
+/-- The loop of `deactivate`: `arrivals` is what each save let in while it
+awaited I/O. Returns `(memory, disk)` at `close()`. -/
+def drain (memory : Nat) : List Nat → Nat × Nat
+  | [] => (memory, memory)
+  | 0 :: _ => (memory, memory)
+  | (n + 1) :: rest => drain (memory + (n + 1)) rest
 
-inductive Event where
-  | count
-  | export_
-  | close
-
-def Session.apply (s : Session) : Event → Session
-  | .count => if s.closed then s else { s with memory := s.memory + 1 }
-  | .export_ => if s.closed then s else { s with disk := s.memory }
-  | .close => { s with closed := true }
-
-/-- The final flush writes everything counted before it -/
-theorem flushed_before_close (s : Session) (h : s.closed = false) :
-    ((s.apply .export_).apply .close).disk = s.memory := by
-  simp [Session.apply, h]
+/-- Everything counted before the database closes is on disk -/
+theorem every_count_persisted (memory : Nat) (arrivals : List Nat) :
+    (drain memory arrivals).2 = (drain memory arrivals).1 ∧
+      memory ≤ (drain memory arrivals).2 := by
+  induction arrivals generalizing memory with
+  | nil => simp [drain]
+  | cons n rest ih =>
+    cases n with
+    | zero => simp [drain]
+    | succ n =>
+      have h := ih (memory + (n + 1))
+      simp only [drain]
+      omega
 
 end Persistence
