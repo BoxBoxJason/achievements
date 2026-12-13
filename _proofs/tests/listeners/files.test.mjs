@@ -1,6 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { stubVscode } from "../../harness.mjs";
+import * as fs from "node:fs";
+import * as path from "node:path";
+import { stubVscode, tempDir } from "../../harness.mjs";
 import { app } from "../app.mjs";
 
 /** The files listeners over a stub where every resource is a file. */
@@ -47,5 +49,29 @@ test("Files.repeat_not_counted: a creation delivered twice counts once", async (
   await a.on.handleCreateEvent(uri("c"));
   assert.equal(await a.value("filesCreatedCount"), 2);
   assert.equal(await a.value("resourceDeletedCount"), 1);
+  await a.close();
+});
+
+test("Files.cleared_counts_nothing: closing or deleting a file is not fixing it", async () => {
+  const vscode = stubVscode();
+  const file = { scheme: "file", fsPath: path.join(tempDir(), "a.ts") };
+  fs.writeFileSync(file.fsPath, "");
+  let errors = 0;
+  let tabs = [];
+  vscode.window.tabGroups = { get all() { return [{ tabs }]; } };
+  vscode.languages.getDiagnostics = () => Array.from({ length: errors }, () => ({ severity: 0 }));
+  const a = await app({ files: "src/listeners/files" }, vscode);
+  const report = async (count, open) => {
+    errors = count;
+    tabs = open ? [{ input: { uri: file } }] : [];
+    await a.files.fileListeners.handleDiagnosticChangedEvent({ uris: [file] });
+  };
+  await report(3, true);
+  await report(0, false); // closed
+  await report(3, true);
+  await report(1, true); // two fixed
+  fs.rmSync(file.fsPath);
+  await report(0, true); // deleted, tab still shown
+  assert.equal(await a.value("errorsFixedCount"), 2);
   await a.close();
 });
