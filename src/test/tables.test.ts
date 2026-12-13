@@ -323,7 +323,7 @@ suite("Tables Test Suite", () => {
     assert.strictEqual((await Progression.updateValue({ name }, "10", true)).length, 0);
     assert.strictEqual(await value(), "10");
 
-    // Text progressions still compare as text (ISO-8601 dates sort as text)
+    // Text progressions compare as text
     const dateName = constants.criteria.LAST_STREAK_DATE;
     await Progression.updateValue({ name: dateName }, "2025-01-09");
     assert.strictEqual(

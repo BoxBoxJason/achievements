@@ -465,9 +465,9 @@ class Progression {
   }
 
   /**
-   * Whether a progression value is lower than a new one. Values are stored
-   * as text: numeric progressions are compared as numbers ("9" is lower
-   * than "10"), the others as text (ISO-8601 dates sort as text).
+   * Whether a progression's stored value is lower than a new value.
+   * Numeric types (number, integer, float) compare as real numbers, the
+   * others as text.
    *
    * @param {ProgressionRow} progression - The progression
    * @param {string} value - The new value
