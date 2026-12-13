@@ -30,4 +30,17 @@ def duration (start stop : Int) : Int := (stop - start) / 1000
 theorem duration_nonneg {start stop : Int} (h : start ≤ stop) : 0 ≤ duration start stop := by
   unfold duration; omega
 
+/-- `date >= today - 13` -/
+def inTwoWeeks (today day : Nat) : Bool := today - 13 ≤ day
+
+/-- The two week window holds 14 days, today included -/
+theorem two_weeks_is_14_days (today day : Nat) (h : 13 ≤ today) :
+    (inTwoWeeks today day = true ∧ day ≤ today) ↔ ∃ ago, ago < 14 ∧ day = today - ago := by
+  simp only [inTwoWeeks, decide_eq_true_eq]
+  constructor
+  · intro ⟨_, _⟩
+    exact ⟨today - day, by omega, by omega⟩
+  · rintro ⟨ago, _, rfl⟩
+    omega
+
 end Time

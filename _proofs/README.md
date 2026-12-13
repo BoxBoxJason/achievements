@@ -70,3 +70,4 @@ Paths are under `Proofs/`.
 | Errors cleared by closing or deleting a file are not counted as fixed | `Listeners/Files/Diagnostics` |
 | Pulls are not counted as rebases, conflicted or not | `Listeners/Git/Rebase` |
 | After activation, every reached threshold is unlocked | `Database/Achievement/Completeness` |
+| The two week window holds 14 days | `Database/Time/Windows` |

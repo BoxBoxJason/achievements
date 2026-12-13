@@ -18,10 +18,11 @@ export namespace TimeSpentController {
     const currentDate = new Date();
     const currentDateString = currentDate.toISOString().split("T")[0];
 
-    const fourteenDaysAgo = new Date(
-      currentDate.getTime() - 14 * 24 * 60 * 60 * 1000,
+    // First day of the 14 day window, which includes today
+    const twoWeeksStart = new Date(
+      currentDate.getTime() - 13 * 24 * 60 * 60 * 1000,
     );
-    const fourteenDaysAgoString = fourteenDaysAgo.toISOString().split("T")[0];
+    const twoWeeksStartString = twoWeeksStart.toISOString().split("T")[0];
 
     const firstDayOfMonth = new Date(
       Date.UTC(currentDate.getUTCFullYear(), currentDate.getUTCMonth(), 1),
@@ -37,7 +38,7 @@ export namespace TimeSpentController {
 
     const stats = await DailySession.getStatsSummary(
       currentDateString,
-      fourteenDaysAgoString,
+      twoWeeksStartString,
       firstDayOfMonthString,
       firstDayOfYearString,
     );
