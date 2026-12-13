@@ -56,7 +56,6 @@ Paths are under `Proofs/`.
 | Pages are bounded (limit > 0) and neither skip nor repeat | `Database/Achievement/Pagination` |
 | Wider time windows never count less (no negative duration) | `Database/Time/Windows` |
 | The streak is the true run if every active day gets a call; best ≥ current | `Database/Time/Streak` |
-| A focus then a blur counts the interval | `Listeners/Time/Focus` |
 | One night owl / early bird session per UTC date | `Listeners/Time/OncePerDay` |
 | Reflog counts ignore batching; appended entries are read once | `Listeners/Git/Reflog` |
 | A branch or worktree is counted once | `Listeners/Git/CountOnce` |
@@ -67,3 +66,4 @@ Paths are under `Proofs/`.
 | A rename is not also a creation and a deletion | `Listeners/Files/Rename` |
 | A watcher event delivered twice counts once | `Listeners/Files/Repeats` |
 | The start of a `git pull` rebase is recognized whatever its arguments | `Listeners/Git/Rebase` |
+| Focused time is counted, however many focus events arrive | `Listeners/Time/Focus` |

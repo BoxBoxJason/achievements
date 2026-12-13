@@ -61,8 +61,11 @@ export namespace timeListeners {
       logger.info("Starting time events listeners");
 
       dailySession = await getCurrentDailySession();
-      sessionStart = new Date();
-      await trackTimeOfDaySession(sessionStart);
+      // A window activated in the background starts counting once focused
+      if (vscode.window.state.focused) {
+        sessionStart = new Date();
+        await trackTimeOfDaySession(sessionStart);
+      }
 
       // Window focus change event
       vscode.window.onDidChangeWindowState(
@@ -111,8 +114,10 @@ export namespace timeListeners {
   /** @see _proofs/Proofs/Listeners/Time/Focus.lean */
   export async function handleWindowStateChange(windowState: vscode.WindowState) {
     if (windowState.focused) {
-      sessionStart = new Date();
-      await trackTimeOfDaySession(sessionStart);
+      // The event also fires when only `active` changes: keep the interval
+      const now = new Date();
+      sessionStart ??= now;
+      await trackTimeOfDaySession(now);
     } else if (sessionStart) {
       // Retrieve current daily session
       dailySession = await getCurrentDailySession();
