@@ -11,29 +11,34 @@
  * @author BoxBoxJason
  */
 
-import Achievement from "../tables/Achievement";
+import * as crypto from "node:crypto";
+import Achievement, { StackingAchievementTemplate } from "../tables/Achievement";
 import { StackingTemplates } from "./StackingTemplates";
 import Progression from "../tables/Progression";
 import { constants } from "../../../constants";
 import logger from "../../../utils/logger";
 import { db_model } from "../model";
+import { SEED_FINGERPRINT_KEY } from "../migrations";
 
 /**
  * Database init module functions
  *
  * @namespace db_init
  *
- * @function activate - Initializes the database with default achievements and progressions
+ * @function activate - Initializes the database with default achievements and progressions, unless already up to date
+ * @function seedFingerprint - Fingerprint of the default achievements and progressions
  * @function removeObsoleteAchievements - Deletes the achievements that cannot be tracked anymore
+ * @function collectStackingTemplates - Lists the default stacking templates
  * @function createAchievementsFromStackingTemplates - Creates achievements from the stacking templates
+ * @function buildDefaultProgressions - Lists the default progressions
  * @function createIntegerProgressions - Creates integer progressions
  */
 export namespace db_init {
   /**
-   * Progressions no listener can track anymore. They are deleted on every
-   * startup along with the achievements based on them: a database shared
-   * with an older version of the extension (devcontainers) gets them back
-   * each time that version starts.
+   * Progressions no listener can track anymore. They are deleted along with
+   * the achievements based on them whenever the catalog is seeded: a
+   * database shared with an older version of the extension (devcontainers)
+   * gets them back each time that version starts.
    *
    * @memberof db_init
    */
@@ -122,6 +127,48 @@ export namespace db_init {
   }
 
   /**
+   * Lists every default stacking template along with the multiplier its
+   * criteria values are stored with (time spent templates count hours, but
+   * their progressions count seconds)
+   *
+   * @memberof db_init
+   *
+   * @returns {[StackingAchievementTemplate, number][]} - The templates and their multipliers
+   */
+  function collectStackingTemplates(): [StackingAchievementTemplate, number][] {
+    const templates: [StackingAchievementTemplate, number][] = [];
+    const namespaces = [
+      StackingTemplates.productivity,
+      StackingTemplates.git,
+      StackingTemplates.vscode,
+      StackingTemplates.files,
+    ];
+    for (const namespace of namespaces) {
+      for (const func of Object.values(namespace)) {
+        if (typeof func !== "function") {
+          continue;
+        }
+        const achievements = (
+          func as () => StackingAchievementTemplate | StackingAchievementTemplate[]
+        )();
+        if (Array.isArray(achievements)) {
+          for (const achievement of achievements) {
+            templates.push([achievement, 1]);
+          }
+        } else if (
+          namespace === StackingTemplates.productivity &&
+          achievements.group === "time spent"
+        ) {
+          templates.push([achievements, 3600]);
+        } else {
+          templates.push([achievements, 1]);
+        }
+      }
+    }
+    return templates;
+  }
+
+  /**
    * Creates default achievements from the stacking templates
    *
    * @memberof db_init
@@ -129,56 +176,9 @@ export namespace db_init {
    * @returns {Promise<void>}
    */
   async function createAchievementsFromStackingTemplates(): Promise<void> {
-    // Create the achievements from the stacking templates
     logger.debug("Creating achievements from stacking templates");
-
-    //////////////////////// PRODUCTIVITY ////////////////////////
-    for (const [name, func] of Object.entries(StackingTemplates.productivity)) {
-      if (typeof func === "function") {
-        logger.debug(`Creating ${name} achievements`);
-
-        const achievements = func();
-        if (Array.isArray(achievements)) {
-          for (const achievement of achievements) {
-            await Achievement.fromStackingTemplateToDB(achievement);
-          }
-        } else if (achievements.group === "time spent") {
-          await Achievement.fromStackingTemplateToDB(achievements, 3600);
-        } else {
-          await Achievement.fromStackingTemplateToDB(achievements);
-        }
-      }
-    }
-
-    //////////////////////// GIT ////////////////////////
-    for (const [name, func] of Object.entries(StackingTemplates.git)) {
-      if (typeof func === "function") {
-        logger.debug(`Creating ${name} achievements`);
-        await Achievement.fromStackingTemplateToDB(func());
-      }
-    }
-
-    //////////////////////// VS CODE //////////////////
-    for (const [name, func] of Object.entries(StackingTemplates.vscode)) {
-      if (typeof func === "function") {
-        logger.debug(`Creating ${name} achievements`);
-        await Achievement.fromStackingTemplateToDB(func());
-      }
-    }
-
-    //////////////////////// FILES ////////////////////////
-    for (const [name, func] of Object.entries(StackingTemplates.files)) {
-      if (typeof func === "function") {
-        logger.debug(`Creating ${name} achievements`);
-        const achievements = func();
-        if (Array.isArray(achievements)) {
-          for (const achievement of achievements) {
-            await Achievement.fromStackingTemplateToDB(achievement);
-          }
-        } else {
-          await Achievement.fromStackingTemplateToDB(achievements);
-        }
-      }
+    for (const [template, multiplier] of collectStackingTemplates()) {
+      await Achievement.fromStackingTemplateToDB(template, multiplier);
     }
   }
 
@@ -191,6 +191,17 @@ export namespace db_init {
    */
   async function createIntegerProgressions(): Promise<void> {
     logger.debug("Creating integer progressions");
+    await Progression.toDB(buildDefaultProgressions());
+  }
+
+  /**
+   * Lists the default progressions
+   *
+   * @memberof db_init
+   *
+   * @returns {Progression[]} - The default progressions
+   */
+  function buildDefaultProgressions(): Progression[] {
     const progressions: Progression[] = [];
 
     for (const criteria of Object.values(constants.criteria)) {
@@ -238,17 +249,71 @@ export namespace db_init {
         }
       }
     }
-    await Progression.toDB(progressions);
+    return progressions;
   }
 
   /**
-   * Initializes the database with default achievements and progressions
+   * Version of the seeding itself. Bump it when the way the catalog is
+   * written changes (Achievement.fromStackingTemplateToDB, Progression.toDB,
+   * removeObsoleteAchievements...) without the templates changing, and when
+   * a migration adds or changes catalog columns that the seeding fills.
+   *
+   * @memberof db_init
+   */
+  export const SEED_VERSION = 1;
+
+  /**
+   * Fingerprint of everything the seeding writes: the default progressions,
+   * every tier of every template (criteria functions and exp evaluated), the
+   * obsolete progressions and the seeding version. Any change seeds again.
    *
    * @memberof db_init
    *
-   * @returns {Promise<void>}
+   * @returns {string} - The fingerprint
    */
-  export async function activate(): Promise<void> {
+  export function seedFingerprint(): string {
+    const hash = crypto.createHash("sha256");
+    const add = (value: unknown) => hash.update(JSON.stringify(value) + "\n");
+    add(SEED_VERSION);
+    add(OBSOLETE_PROGRESSIONS);
+    for (const { name, type, value } of buildDefaultProgressions()) {
+      add([name, type, value]);
+    }
+    for (const [template, multiplier] of collectStackingTemplates()) {
+      const tiers: unknown[] = [];
+      for (let tier = template.minTier; tier <= template.maxTier; tier++) {
+        tiers.push([
+          template.criteriasFunctions.map((func) => func(tier)),
+          template.expFunction(tier),
+        ]);
+      }
+      add([template, multiplier, tiers]);
+    }
+    return hash.digest("hex");
+  }
+
+  /**
+   * Seeds the default achievements and progressions, unless the catalog was
+   * already seeded with the current fingerprint. Any other catalog write
+   * deletes the stored fingerprint (see migration 3).
+   *
+   * @memberof db_init
+   *
+   * @returns {Promise<boolean>} - Whether the catalog was seeded
+   */
+  export async function activate(): Promise<boolean> {
+    const db = await db_model.getDB();
+    const fingerprint = seedFingerprint();
+    const stored = db_model.get<{ value: string }>(
+      db,
+      "SELECT value FROM meta WHERE key = ?",
+      [SEED_FINGERPRINT_KEY],
+    );
+    if (stored?.value === fingerprint) {
+      logger.debug("Default achievements and progressions are up to date");
+      return false;
+    }
+
     logger.info(
       "Populating database with default achievements and progressions"
     );
@@ -256,6 +321,14 @@ export namespace db_init {
     await createIntegerProgressions();
     await createAchievementsFromStackingTemplates();
     await Achievement.assignMissingChains();
+    // Stored after the seeding, whose writes delete the stored fingerprint
+    db.run(
+      `INSERT INTO meta (key, value) VALUES (?, ?)
+      ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
+      [SEED_FINGERPRINT_KEY, fingerprint],
+    );
+    db_model.scheduleSave();
     logger.info("Database populated successfully");
+    return true;
   }
 }
