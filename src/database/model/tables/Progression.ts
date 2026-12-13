@@ -203,11 +203,9 @@ class Progression {
    * Builds the query that marks as achieved the achievements whose criteria
    * are all met, among those depending on the given progressions.
    *
-   * The unary `+` on `ia.achieved` keeps SQLite from driving the query with
-   * idx_achievements_achieved: nearly every achievement is unachieved, so
-   * that index made each call visit all ~2400 of them. Without it, the
-   * query starts from the few criteria of the updated progressions
-   * (idx_achievement_criterias_progression_id), about 25x faster.
+   * The unary `+` on `ia.achieved` excludes idx_achievements_achieved from
+   * index selection, so the query is driven by
+   * idx_achievement_criterias_progression_id.
    *
    * @memberof Progression
    * @method achieveCompletedAchievementsQuery
@@ -220,29 +218,32 @@ class Progression {
     return `
       -- Validate and mark achievements related to specific progressions as completed
       WITH valid_achievements AS (
-        SELECT ia.id AS achievement_id
-        FROM achievements ia
-        JOIN achievement_criterias ac ON ia.id = ac.achievement_id
-        JOIN progressions p ON ac.progression_id = p.id
-        WHERE p.id IN (${Array.from({ length: progressionCount }, () => "?").join(
-          ", ",
-        )}) -- Only consider updated progressions
+        SELECT DISTINCT ia.id AS achievement_id
+        FROM achievement_criterias uc
+        JOIN achievements ia ON ia.id = uc.achievement_id
+        WHERE uc.progression_id IN (${Array.from(
+          { length: progressionCount },
+          () => "?",
+        ).join(", ")}) -- Only consider updated progressions
           AND +ia.achieved = FALSE
-          AND
-          CASE ac.comparison_operator
-            WHEN '=' THEN p.value = ac.required_value
-            WHEN '<' THEN CAST(p.value AS REAL) < CAST(ac.required_value AS REAL)
-            WHEN '>' THEN CAST(p.value AS REAL) > CAST(ac.required_value AS REAL)
-            WHEN '<=' THEN CAST(p.value AS REAL) <= CAST(ac.required_value AS REAL)
-            WHEN '>=' THEN CAST(p.value AS REAL) >= CAST(ac.required_value AS REAL)
-            ELSE 0
-          END
-        GROUP BY ia.id
-        HAVING COUNT(*) = (
-          SELECT COUNT(*)
-          FROM achievement_criterias
-          WHERE achievement_id = ia.id
-        )
+          -- Every criterion of the achievement, on any progression, is met
+          AND NOT EXISTS (
+            SELECT 1
+            FROM achievement_criterias ac
+            LEFT JOIN progressions p ON ac.progression_id = p.id
+            WHERE ac.achievement_id = ia.id
+              AND COALESCE(
+                CASE ac.comparison_operator
+                  WHEN '=' THEN p.value = ac.required_value
+                  WHEN '<' THEN CAST(p.value AS REAL) < CAST(ac.required_value AS REAL)
+                  WHEN '>' THEN CAST(p.value AS REAL) > CAST(ac.required_value AS REAL)
+                  WHEN '<=' THEN CAST(p.value AS REAL) <= CAST(ac.required_value AS REAL)
+                  WHEN '>=' THEN CAST(p.value AS REAL) >= CAST(ac.required_value AS REAL)
+                  ELSE 0
+                END,
+                0
+              ) = 0
+          )
       )
       UPDATE achievements
       SET achieved = TRUE, achievedAt = ?
@@ -260,7 +261,7 @@ class Progression {
    * @static
    *
    * @param {number[]} progressionIds - The IDs of the progressions to process.
-   * @returns {Promise<{ id: number; title: string; achievedAt: string }[]>} - An array of newly achieved achievements.
+   * @returns {Promise<{ id: number; title: string; achievedAt: string; exp: number }[]>} - An array of newly achieved achievements.
    */
   static async achieveCompletedAchievements(
     progressionIds: number[],
