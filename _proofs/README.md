@@ -22,6 +22,7 @@ Assumed, not proven:
 - Database operations await no I/O, so one event handler's update and
   achievement check never interleave with another's.
 - `link` and `rename` are atomic, and `fsync` persists the file.
+- A window removing a stale lock is not paused for 15 s while doing so.
 - The process is not suspended for 5 s between the lock check and the database
   rename that follows it.
 - Windows sharing a database see each other's files and have close clocks.
@@ -75,3 +76,4 @@ Paths are under `Proofs/`.
 | Every window writing a database contends for the same lock | `Database/Lock/Exclusivity` |
 | A changed ignore setting applies whichever listeners are enabled | `Listeners/Files/Ignore` |
 | A damaged database is never overwritten without a backup | `Database/Persistence/Save` |
+| Texts sort by code point, as SQLite orders them | `Utils/Ordering` |

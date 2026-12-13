@@ -40,4 +40,4 @@ The only exception is the optional `achievements.checkOutdatedExtensions` [setti
 
 ## Verified invariants
 
-Invariants the code relies on are proven with Lean on models of the code, in [`_proofs`](https://github.com/boxboxjason/achievements/tree/main/_proofs).
+All the implicit invariants identified in the code are proven with Lean on models of it, in [`_proofs`](https://github.com/boxboxjason/achievements/tree/main/_proofs).

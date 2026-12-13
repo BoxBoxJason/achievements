@@ -60,10 +60,8 @@ export function compareValues(a: SqlOrderable, b: SqlOrderable): number {
   if (rankA === 1) {
     return Number(a) - Number(b);
   }
-  if (a === b) {
-    return 0;
-  }
-  return (a as string) < (b as string) ? -1 : 1;
+  // SQLite compares the UTF-8 bytes, `<` would compare UTF-16 code units
+  return Buffer.compare(Buffer.from(a as string), Buffer.from(b as string));
 }
 
 /**
