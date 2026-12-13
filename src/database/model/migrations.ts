@@ -51,14 +51,9 @@ export function hasColumn(
 export const SEED_FINGERPRINT_KEY = "seed_fingerprint";
 
 /**
- * Triggers forgetting the seeded catalog fingerprint whenever the catalog is
- * written outside of the seeding. Triggers live in the database file, so they
- * also fire for an older version of the extension sharing the database
- * (devcontainers): it seeds its own catalog on every startup without knowing
- * about the fingerprint, and the next startup of this version must seed again.
- *
- * Only catalog columns are watched: unlocking an achievement (achieved,
- * achievedAt) or counting a progression (value) does not fire them.
+ * Triggers deleting the seeded catalog fingerprint on any write to the
+ * catalog tables. Updates of achieved, achievedAt and progression values do
+ * not fire them.
  *
  * @returns {{ [name: string]: string }} - CREATE TRIGGER statements, by name
  */

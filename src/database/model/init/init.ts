@@ -35,10 +35,10 @@ import { SEED_FINGERPRINT_KEY } from "../migrations";
  */
 export namespace db_init {
   /**
-   * Progressions no listener can track anymore. They are deleted on every
-   * startup along with the achievements based on them: a database shared
-   * with an older version of the extension (devcontainers) gets them back
-   * each time that version starts.
+   * Progressions no listener can track anymore. They are deleted along with
+   * the achievements based on them whenever the catalog is seeded: a
+   * database shared with an older version of the extension (devcontainers)
+   * gets them back each time that version starts.
    *
    * @memberof db_init
    */
@@ -255,7 +255,8 @@ export namespace db_init {
   /**
    * Version of the seeding itself. Bump it when the way the catalog is
    * written changes (Achievement.fromStackingTemplateToDB, Progression.toDB,
-   * removeObsoleteAchievements...) without the templates changing.
+   * removeObsoleteAchievements...) without the templates changing, and when
+   * a migration adds or changes catalog columns that the seeding fills.
    *
    * @memberof db_init
    */
@@ -279,7 +280,6 @@ export namespace db_init {
       add([name, type, value]);
     }
     for (const [template, multiplier] of collectStackingTemplates()) {
-      // Functions do not serialize: evaluate them on every tier instead
       const tiers: unknown[] = [];
       for (let tier = template.minTier; tier <= template.maxTier; tier++) {
         tiers.push([
@@ -293,13 +293,9 @@ export namespace db_init {
   }
 
   /**
-   * Initializes the database with default achievements and progressions.
-   *
-   * Seeding takes ~100ms (thousands of upserts), and almost always writes
-   * exactly what is already there: it is skipped when the catalog was
-   * seeded with the same fingerprint. Any other write to the catalog, by
-   * this version or by an older one sharing the database, makes database
-   * triggers forget the fingerprint (see migration 3).
+   * Seeds the default achievements and progressions, unless the catalog was
+   * already seeded with the current fingerprint. Any other catalog write
+   * deletes the stored fingerprint (see migration 3).
    *
    * @memberof db_init
    *
@@ -325,7 +321,7 @@ export namespace db_init {
     await createIntegerProgressions();
     await createAchievementsFromStackingTemplates();
     await Achievement.assignMissingChains();
-    // Written last: the seeding above fired the triggers that forget it
+    // Stored after the seeding, whose writes delete the stored fingerprint
     db.run(
       `INSERT INTO meta (key, value) VALUES (?, ?)
       ON CONFLICT(key) DO UPDATE SET value = excluded.value`,

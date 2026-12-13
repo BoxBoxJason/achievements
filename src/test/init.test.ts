@@ -4,6 +4,7 @@ import * as path from "node:path";
 import { db_model } from "../database/model/model";
 import { db_lock } from "../database/lock";
 import { db_init } from "../database/model/init/init";
+import { SEED_FINGERPRINT_KEY } from "../database/model/migrations";
 import Achievement from "../database/model/tables/Achievement";
 import Progression from "../database/model/tables/Progression";
 import { StackingTemplates } from "../database/model/init/StackingTemplates";
@@ -163,12 +164,26 @@ suite("Database Init Test Suite", () => {
 
   test("the seeded catalog should be remembered across restarts", async () => {
     const dbPath = path.join(context.globalStorageUri.fsPath, "test.sqlite");
+    const db = await db_model.getDB();
+    const id = db.exec("SELECT MIN(id) FROM achievements")[0].values[0][0];
+    // A catalog value seeding would overwrite, under a fingerprint that matches
+    db.run("UPDATE achievements SET description = 'sentinel' WHERE id = ?", [id]);
+    db.run("INSERT INTO meta (key, value) VALUES (?, ?)", [
+      SEED_FINGERPRINT_KEY,
+      db_init.seedFingerprint(),
+    ]);
     await db_model.deactivate();
     db_lock._resetState();
     db_model._resetState();
     await db_model.activate(context, dbPath);
 
-    assert.strictEqual(await db_init.activate(), false);
+    const reopened = await db_model.getDB();
+    assert.strictEqual(
+      reopened.exec("SELECT description FROM achievements WHERE id = ?", [id])[0]
+        .values[0][0],
+      "sentinel",
+      "Startup did not seed again",
+    );
   });
 
   test("unlocking achievements and counting progressions should not seed again", async () => {
