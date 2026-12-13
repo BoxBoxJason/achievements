@@ -91,10 +91,11 @@ export namespace gitListeners {
    *
    * @see _proofs/Proofs/Listeners/Git/Rebase.lean
    */
-  const REBASE_START = /^(?:pull --rebase|rebase(?: -i)?) \(start\): /;
+  const REBASE_START = /^(?:pull(?: .*?)?|rebase(?: -i)?) \(start\): /;
+  // git names the entries of `git pull` after its arguments
   /** Entries ending a rebase (an interrupted `rebase --quit` writes none) */
   const REBASE_END =
-    /^(?:pull --rebase|rebase(?: -i)?) (?:\((?:finish|abort)\)|finished): /;
+    /^(?:pull(?: .*?)?|rebase(?: -i)?) (?:\((?:finish|abort)\)|finished): /;
 
   /**
    * Local branch names already seen, per repository common directory.
