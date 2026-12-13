@@ -119,7 +119,7 @@ export namespace catalog {
 
   /**
    * Adds the tiers of a template to the catalog being built. A title already
-   * in the catalog is redefined in place, like the former upsert on title.
+   * in the catalog is redefined in place.
    *
    * @param {CatalogAchievement[]} list - The catalog being built
    * @param {Map<string, CatalogAchievement>} titles - Its entries by title
@@ -329,15 +329,15 @@ export namespace catalog {
    *
    * @memberof catalog
    *
+   * @param {Database} db - The database
    * @param {CatalogAchievement} entry - The achievement
    * @param {string} at - When it was unlocked (ISO-8601)
-   * @returns {Promise<void>}
    */
-  export async function unlock(
+  export function unlock(
+    db: Database,
     entry: CatalogAchievement,
     at: string,
-  ): Promise<void> {
-    const db = await db_model.getDB();
+  ): void {
     const statement = db.prepare(UNLOCK_QUERY);
     try {
       statement.run([
@@ -365,11 +365,10 @@ export namespace catalog {
    *
    * @memberof catalog
    *
+   * @param {Database} db - The database
    * @param {CatalogAchievement} entry - The achievement
-   * @returns {Promise<void>}
    */
-  export async function lock(entry: CatalogAchievement): Promise<void> {
-    const db = await db_model.getDB();
+  export function lock(db: Database, entry: CatalogAchievement): void {
     db.run("DELETE FROM achievements WHERE title = ?", [entry.title]);
     achieved.delete(entry.title);
     db_model.scheduleSave();

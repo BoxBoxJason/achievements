@@ -77,8 +77,9 @@ class Progression {
       "type" = excluded."type"`;
 
   constructor(data: ProgressionDict) {
+    this.id = data.id;
     this.name = data.name;
-    this.value = data.value || 0;
+    this.value = data.value ?? 0;
     this.type = data.type || "number";
   }
 
@@ -192,7 +193,7 @@ class Progression {
         value = new Date(row.value);
         break;
       case "boolean":
-        value = Boolean(row.value);
+        value = row.value === "1" || row.value === "true";
         break;
     }
     return new Progression({
@@ -259,16 +260,8 @@ class Progression {
       statement.free();
     }
     db_model.scheduleSave();
-
-    // Change the id of the instance to the id of the row if it was inserted
-    const idRow = db_model.get<{ id: number }>(
-      db,
-      "SELECT last_insert_rowid() as id",
-    );
-    if (idRow?.id) {
-      this.id = Number(idRow.id);
-    }
     Progression.load(db);
+    this.id = store.get(this.name)?.id;
   }
 
   /**
@@ -315,13 +308,15 @@ class Progression {
    *
    * Each progression only has a handful of dependent achievements, sorted by
    * required value: the check stops at the first one out of reach.
+   * Achievements are unlocked synchronously, so concurrent calls never
+   * return the same achievement twice.
    *
    * @memberof Progression
    * @method achieveCompletedAchievements
    * @static
    *
    * @param {number[]} progressionIds - The IDs of the progressions to process.
-   * @returns {Promise<{ id: number; title: string; achievedAt: string }[]>} - An array of newly achieved achievements.
+   * @returns {Promise<{ id: number; title: string; achievedAt: string; exp: number }[]>} - An array of newly achieved achievements.
    */
   static async achieveCompletedAchievements(
     progressionIds: number[],
@@ -329,7 +324,7 @@ class Progression {
     if (progressionIds.length === 0) {
       return []; // No progressions to process
     }
-    await db_model.getDB();
+    const db = await db_model.getDB();
 
     const completed = new Map<number, CatalogAchievement>();
     for (const progressionId of progressionIds) {
@@ -355,7 +350,7 @@ class Progression {
     const rows: { id: number; title: string; achievedAt: string; exp: number }[] =
       [];
     for (const entry of [...completed.values()].sort((a, b) => a.id - b.id)) {
-      await catalog.unlock(entry, achievedAt);
+      catalog.unlock(db, entry, achievedAt);
       rows.push({
         id: entry.id,
         title: entry.title,
@@ -404,8 +399,8 @@ class Progression {
   }
 
   /**
-   * Computes a progression value increased by an amount, the way the former
-   * UPDATE query did (an integer type truncates the stored value first).
+   * Computes a progression value increased by an amount. An integer type
+   * truncates the stored value first.
    *
    * @param {Database} db - The database, for date arithmetic
    * @param {ProgressionRow} progression - The progression
@@ -437,8 +432,7 @@ class Progression {
         return String(result);
       }
       default:
-        // Other types cannot be increased (the query set them to NULL,
-        // which the column refuses)
+        // Other types cannot be increased
         throw new Error("NOT NULL constraint failed: progressions.value");
     }
   }
@@ -458,8 +452,7 @@ class Progression {
   ): Promise<{ id: number }[]> {
     const db = await db_model.getDB();
     const progressions = Progression.selectForUpdate(filters);
-    // Computed before any is changed: one failure updates none, like the
-    // single UPDATE statement did
+    // Computed before any is changed: one failure updates none
     const values = progressions.map((progression) =>
       Progression.increased(db, progression, value),
     );
@@ -489,8 +482,7 @@ class Progression {
     maximize = false,
   ): Promise<{ id: number }[]> {
     await db_model.getDB();
-    // maximize compares the stored text with the new text, like the former
-    // `value < ?` did on the TEXT column
+    // maximize compares the stored text with the new text
     const progressions = Progression.selectForUpdate(filters).filter(
       (progression) =>
         !maximize || compareValues(progression.value, value) < 0,

@@ -1,7 +1,5 @@
 /**
- * SQLite semantics reproduced in JavaScript, for the state the extension
- * keeps in memory instead of querying the database each time. Each helper
- * matches what the replaced SQL did, so the move does not change behavior.
+ * SQLite casts, ordering and LIKE matching reproduced in JavaScript.
  *
  * @module sqlite
  * @author BoxBoxJason

@@ -450,15 +450,15 @@ class Achievement {
     id: number,
     achieved = true,
   ): Promise<void> {
-    await db_model.getDB();
+    const db = await db_model.getDB();
     const entry = catalog.getById(id);
     if (!entry) {
       return;
     }
     if (achieved) {
-      await catalog.unlock(entry, new Date().toISOString());
+      catalog.unlock(db, entry, new Date().toISOString());
     } else {
-      await catalog.lock(entry);
+      catalog.lock(db, entry);
     }
   }
 
@@ -714,7 +714,7 @@ class Achievement {
   }
 
   /**
-   * Distinct values, in the order of their index
+   * Distinct values, sorted the way ORDER BY sorts them
    *
    * @param {string[]} values - The values
    * @returns {string[]} - The distinct values, sorted
