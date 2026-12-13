@@ -8,8 +8,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [0.9.0] - 2026-12-13
 
 ### Changed
-- Prepare 0.9.0 release
-- Fetch full history to generate release notes
+- Run the build on every pull request by @BoxBoxJason in [#150](https://github.com/BoxBoxJason/achievements/pull/150)
+- Update changelog by @BoxBoxJason
+- Prepare 0.9.0 release by @BoxBoxJason
+- Fetch full history to generate release notes by @BoxBoxJason
 - Link icons in achievements overview by @BoxBoxJason
 - Keep progressions and the achievement catalog in memory by @BoxBoxJason in [#123](https://github.com/BoxBoxJason/achievements/pull/123)
 - Skip seeding an up to date catalog on startup by @BoxBoxJason in [#122](https://github.com/BoxBoxJason/achievements/pull/122)
@@ -18,21 +20,45 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Update softprops/action-gh-release action to v3.0.4 by @renovate[bot]
 
 ### Fixed
+- Sort texts by code point, as SQLite does by @BoxBoxJason in [#148](https://github.com/BoxBoxJason/achievements/pull/148)
+- Return no rows for a limit of 0 by @BoxBoxJason in [#147](https://github.com/BoxBoxJason/achievements/pull/147)
+- Rename the saved database synchronously by @BoxBoxJason in [#146](https://github.com/BoxBoxJason/achievements/pull/146)
+- Claim a stale lock before removing it by @BoxBoxJason in [#145](https://github.com/BoxBoxJason/achievements/pull/145)
+- Never overwrite a damaged database that cannot be moved aside by @BoxBoxJason in [#144](https://github.com/BoxBoxJason/achievements/pull/144)
+- Keep events counted during the shutdown save by @BoxBoxJason in [#143](https://github.com/BoxBoxJason/achievements/pull/143)
+- Never record a negative session duration by @BoxBoxJason in [#142](https://github.com/BoxBoxJason/achievements/pull/142)
+- Reload the ignore settings whichever listeners are enabled by @BoxBoxJason in [#141](https://github.com/BoxBoxJason/achievements/pull/141)
+- Keep the lock next to the database too by @BoxBoxJason in [#140](https://github.com/BoxBoxJason/achievements/pull/140)
+- Lock databases with long paths by @BoxBoxJason in [#139](https://github.com/BoxBoxJason/achievements/pull/139)
+- Sum 14 days in the two week window by @BoxBoxJason in [#138](https://github.com/BoxBoxJason/achievements/pull/138)
+- Do not count an unknown exit code as a failure by @BoxBoxJason in [#137](https://github.com/BoxBoxJason/achievements/pull/137)
+- Unlock reached thresholds on activation by @BoxBoxJason in [#136](https://github.com/BoxBoxJason/achievements/pull/136)
+- Do not count a conflicted pull --rebase as a rebase by @BoxBoxJason in [#135](https://github.com/BoxBoxJason/achievements/pull/135)
+- Do not show the read-only warning when disabled by @BoxBoxJason in [#134](https://github.com/BoxBoxJason/achievements/pull/134)
+- Count night owl and early bird sessions once per local date by @BoxBoxJason in [#133](https://github.com/BoxBoxJason/achievements/pull/133)
+- Count the connection streak from the daily sessions by @BoxBoxJason in [#132](https://github.com/BoxBoxJason/achievements/pull/132)
+- Do not count errors of closed or deleted files as fixed by @BoxBoxJason in [#131](https://github.com/BoxBoxJason/achievements/pull/131)
+- Keep the focused interval when the window state changes again by @BoxBoxJason in [#130](https://github.com/BoxBoxJason/achievements/pull/130)
+- Recognize the start of a pull rebase with arguments by @BoxBoxJason in [#129](https://github.com/BoxBoxJason/achievements/pull/129)
+- Count a watcher event delivered twice once by @BoxBoxJason in [#128](https://github.com/BoxBoxJason/achievements/pull/128)
+- Do not count a rename as a creation and a deletion by @BoxBoxJason in [#127](https://github.com/BoxBoxJason/achievements/pull/127)
+- Prove the implicit invariants of the code by @BoxBoxJason in [#126](https://github.com/BoxBoxJason/achievements/pull/126)
 - Compare numeric progressions as numbers when maximizing by @BoxBoxJason in [#125](https://github.com/BoxBoxJason/achievements/pull/125)
 
 ## [0.8.0] - 2026-11-04
 
 ### Added
-- Add Shadow Clone Jutsu multi-cursor paste achievements
-- Add Parallel Universes worktree achievements
+- Add Shadow Clone Jutsu multi-cursor paste achievements by @BoxBoxJason
+- Add Parallel Universes worktree achievements by @BoxBoxJason
 - Add discover video by @BoxBoxJason
 - Add SEO metadata and page descriptions by @BoxBoxJason in [#115](https://github.com/BoxBoxJason/achievements/pull/115)
 - Add a documentation site published to GitHub Pages by @BoxBoxJason in [#113](https://github.com/BoxBoxJason/achievements/pull/113)
 
 ### Changed
-- Prepare 0.8.0 release
-- Group achievement tiers into chains
-- Update renovate config for vscode engine
+- Update changelog by @BoxBoxJason
+- Prepare 0.8.0 release by @BoxBoxJason
+- Group achievement tiers into chains by @BoxBoxJason
+- Update renovate config for vscode engine by @BoxBoxJason
 - Enable automerge by @BoxBoxJason
 - Update the shared hugo-theme to space the footer links by @BoxBoxJason in [#117](https://github.com/BoxBoxJason/achievements/pull/117)
 - Build the docs site only when its sources change by @BoxBoxJason in [#116](https://github.com/BoxBoxJason/achievements/pull/116)
@@ -43,19 +69,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Update changelog by @BoxBoxJason
 
 ### Fixed
-- Request the profile only once
-- Count commits made from a terminal
-- Drop the unused forced pushes criteria
-- Track amends
-- Track merges and rebases
-- Track created branches
-- Extension update database corruption
+- Request the profile only once by @BoxBoxJason
+- Count commits made from a terminal by @BoxBoxJason
+- Drop the unused forced pushes criteria by @BoxBoxJason
+- Track amends by @BoxBoxJason
+- Track merges and rebases by @BoxBoxJason
+- Track created branches by @BoxBoxJason
+- Extension update database corruption by @BoxBoxJason
 - Update all dependencies by @renovate[bot] in [#112](https://github.com/BoxBoxJason/achievements/pull/112)
 - Update all dependencies by @renovate[bot] in [#108](https://github.com/BoxBoxJason/achievements/pull/108)
 - Update all dependencies by @renovate[bot] in [#107](https://github.com/BoxBoxJason/achievements/pull/107)
 
 ### Removed
-- Remove the untrackable Snippets Master achievements
+- Remove the untrackable Snippets Master achievements by @BoxBoxJason
 
 ## [0.7.1] - 2026-08-29
 
