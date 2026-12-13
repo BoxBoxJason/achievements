@@ -41,6 +41,8 @@ const lastConfirmedAt = new Map<string, number>();
 let now: () => number = Date.now;
 
 // Lock configuration
+// Abandoned removal claims stepped over before giving up on a marker
+const MAX_CLAIMS = 8;
 // Longest database path whose encoding fits in a file name, along with the
 // suffix of the temporary markers
 const MAX_ENCODED_PATH_BYTES = 153;
@@ -315,45 +317,94 @@ export namespace db_lock {
   }
 
   /**
-   * Atomically move the lock marker aside and remove it if it is the one we
-   * expect, or put it back otherwise. Only one instance can move a given
-   * marker away, so this is safe against concurrent takeovers and releases.
+   * Read a marker as it is on disk.
    *
    * @param lockPath - The lock file path
-   * @param isExpected - Whether the moved marker is the one we meant to remove
-   * @param token - Our lock token (used to name the moved-aside file)
-   * @returns "removed" if the expected marker was removed, "missing" if there
-   *   was no marker to move, "restored" if it was not the expected one
+   * @returns Its contents, or null if it is missing or unreadable
    */
-  function moveAsideIfExpected(
-    lockPath: string,
-    isExpected: (moved: LockMetadata | null) => boolean,
-    token: string,
-  ): "removed" | "missing" | "restored" {
-    const asidePath = `${lockPath}.${token}.old`;
+  function readRawMarker(lockPath: string): string | null {
     try {
-      // Only one instance can move a given file away
-      fs.renameSync(lockPath, asidePath);
-    } catch (err) {
-      if (errorCode(err) === "ENOENT") {
-        return "missing";
-      }
-      throw err;
-    }
-
-    if (isExpected(readLockFile(asidePath))) {
-      removeQuietly(asidePath);
-      return "removed";
-    }
-
-    // We raced with another instance and moved its lock: put it back
-    try {
-      fs.linkSync(asidePath, lockPath);
+      return fs.readFileSync(lockPath, "utf8");
     } catch {
-      // Someone else holds the lock now, either way it is not ours
+      return null;
     }
-    removeQuietly(asidePath);
-    return "restored";
+  }
+
+  /**
+   * Claim the right to remove one marker, so that two instances never act on
+   * the same one. A claim left by an instance that died is stepped over once
+   * it is as old as a stale lock.
+   *
+   * @param base - Claim path prefix, unique to the marker contents
+   * @returns The attempt number claimed, or null if another instance holds it
+   */
+  function claimRemoval(base: string): number | null {
+    for (let attempt = 0; attempt < MAX_CLAIMS; attempt++) {
+      const claimPath = `${base}${attempt}`;
+      try {
+        fs.writeFileSync(claimPath, "", { flag: "wx" });
+        return attempt;
+      } catch (err) {
+        if (errorCode(err) !== "EEXIST") {
+          throw err;
+        }
+        try {
+          const age = now() - fs.statSync(claimPath).mtimeMs;
+          if (age <= LOCK_STALE_THRESHOLD_MS) {
+            return null;
+          }
+        } catch {
+          return null; // Just released: its holder dealt with the marker
+        }
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Remove a marker if it is the one we expect. It is never moved, so no other
+   * instance can create a lock in place of one we end up keeping.
+   *
+   * @param lockPath - The lock file path
+   * @param isExpected - Whether the marker is the one we mean to remove
+   * @returns "removed" if the expected marker was removed, "missing" if there
+   *   was none, "kept" if it is another one or being removed by someone else
+   *
+   * @see _proofs/Proofs/Database/Lock/Exclusivity.lean
+   */
+  function removeMarkerIfExpected(
+    lockPath: string,
+    isExpected: (marker: LockMetadata | null) => boolean,
+  ): "removed" | "missing" | "kept" {
+    const raw = readRawMarker(lockPath);
+    if (raw === null) {
+      return fs.existsSync(lockPath) ? "kept" : "missing";
+    }
+    if (!isExpected(parseLockMetadata(raw))) {
+      return "kept";
+    }
+    const digest = crypto.createHash("sha256").update(raw).digest("hex");
+    const base = `${lockPath}.claim-${digest.slice(0, 12)}-`;
+    const attempt = claimRemoval(base);
+    if (attempt === null) {
+      return "kept";
+    }
+    let removed = false;
+    try {
+      // Under the claim: it may have been removed or replaced before we got it
+      const current = readRawMarker(lockPath);
+      if (current !== raw) {
+        return current === null ? "missing" : "kept";
+      }
+      fs.unlinkSync(lockPath);
+      removed = true;
+      return "removed";
+    } finally {
+      // Abandoned claims go once their marker is gone for good
+      for (let index = removed ? 0 : attempt; index <= attempt; index++) {
+        removeQuietly(`${base}${index}`);
+      }
+    }
   }
 
   /**
@@ -362,28 +413,23 @@ export namespace db_lock {
    *
    * @param lockPath - The lock file path
    * @param stale - The marker contents that were judged stale
-   * @param token - Our lock token (used to name the moved-aside file)
    * @returns true if the stale lock is gone and creation can be retried
    */
   function removeStaleLock(
     lockPath: string,
     stale: LockMetadata | null,
-    token: string,
   ): boolean {
     try {
       // "missing": someone else removed it first, creation decides who wins
       return (
-        moveAsideIfExpected(
-          lockPath,
-          (moved) =>
-            stale === null
-              ? moved === null
-              : moved !== null &&
-                moved.pID === stale.pID &&
-                moved.lockTime === stale.lockTime &&
-                moved.token === stale.token,
-          token,
-        ) !== "restored"
+        removeMarkerIfExpected(lockPath, (marker) =>
+          stale === null
+            ? marker === null
+            : marker !== null &&
+              marker.pID === stale.pID &&
+              marker.lockTime === stale.lockTime &&
+              marker.token === stale.token,
+        ) !== "kept"
       );
     } catch {
       return false;
@@ -427,13 +473,10 @@ export namespace db_lock {
     let removed = false;
     for (const lockPath of lockPaths(dbPath)) {
       try {
-        // Move the marker aside before deciding: checking it and then
-        // deleting it could delete a lock another instance just took over
         removed =
-          moveAsideIfExpected(
+          removeMarkerIfExpected(
             lockPath,
-            (moved) => moved?.token === token,
-            token,
+            (marker) => marker?.token === token,
           ) === "removed" || removed;
       } catch (err) {
         logger.error(
@@ -484,7 +527,7 @@ export namespace db_lock {
       // exactly one of us ends up with the lock.
       try {
         if (
-          removeStaleLock(lockPath, metadata, token) &&
+          removeStaleLock(lockPath, metadata) &&
           tryCreateLock(lockPath, token)
         ) {
           logger.warn("Database lock had gone stale, renewed it");
@@ -576,7 +619,7 @@ export namespace db_lock {
     const existing = readLockFile(lockPath);
     if (
       isStale(lockPath, existing) &&
-      removeStaleLock(lockPath, existing, token)
+      removeStaleLock(lockPath, existing)
     ) {
       logger.info("Taking over an abandoned database lock");
       return tryCreateLock(lockPath, token);
@@ -723,7 +766,7 @@ export namespace db_lock {
   }
 
   /**
-   * Expose the takeover's move-aside step. Used for testing.
+   * Expose the takeover's removal step. Used for testing.
    * @internal
    */
   export const _removeStaleLock = removeStaleLock;

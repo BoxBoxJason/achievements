@@ -2,6 +2,7 @@ import * as assert from "node:assert";
 import * as path from "node:path";
 import * as fs from "node:fs";
 import * as os from "node:os";
+import { createHash } from "node:crypto";
 import { ChildProcess, fork, spawnSync } from "node:child_process";
 import { db_lock } from "../database/lock";
 
@@ -413,7 +414,7 @@ suite("Database Lock Test Suite", () => {
     assert.ok(after.lockTime >= before.lockTime + 12000, "Marker renewed");
   });
 
-  test("removeStaleLock should put back a lock that changed since it was judged stale", () => {
+  test("removeStaleLock should leave a lock that changed since it was judged stale", () => {
     const lockPath = db_lock.getLockFilePath(testDbPath);
     const judged = { pID: 1, lockTime: Date.now() - 60000, token: "old" };
     // Another instance took it over between our read and our move
@@ -421,7 +422,7 @@ suite("Database Lock Test Suite", () => {
     fs.writeFileSync(lockPath, fresh);
 
     assert.strictEqual(
-      db_lock._removeStaleLock(lockPath, judged, "mine"),
+      db_lock._removeStaleLock(lockPath, judged),
       false,
       "The fresh lock must not be removed",
     );
@@ -431,8 +432,27 @@ suite("Database Lock Test Suite", () => {
         .readdirSync(path.dirname(lockPath))
         .filter((name) => name.startsWith(path.basename(lockPath) + ".")),
       [],
-      "No moved-aside file left behind",
+      "No claim left behind",
     );
+  });
+
+  test("a stale lock is left to the instance that claimed it", () => {
+    const lockPath = db_lock.getLockFilePath(testDbPath);
+    const judged = { pID: 1, lockTime: Date.now() - 60000, token: "old" };
+    const raw = JSON.stringify(judged);
+    fs.writeFileSync(lockPath, raw);
+    const digest = createHash("sha256").update(raw).digest("hex").slice(0, 12);
+    const claim = `${lockPath}.claim-${digest}-0`;
+    fs.writeFileSync(claim, "");
+
+    assert.strictEqual(db_lock._removeStaleLock(lockPath, judged), false);
+    assert.strictEqual(fs.readFileSync(lockPath, "utf8"), raw);
+
+    // The claimer died: its claim is stepped over once old, then cleared
+    fs.utimesSync(claim, new Date(0), new Date(0));
+    assert.strictEqual(db_lock._removeStaleLock(lockPath, judged), true);
+    assert.strictEqual(fs.existsSync(lockPath), false);
+    assert.strictEqual(fs.existsSync(claim), false);
   });
 
   test("releaseLock should not remove a lock taken over from us", async () => {
