@@ -5,6 +5,7 @@
  * @author BoxBoxJason
  */
 
+import * as fs from "node:fs";
 import * as vscode from "vscode";
 import { ProgressionController } from "../database/controller/progressions";
 import { constants } from "../constants";
@@ -435,6 +436,20 @@ export namespace fileListeners {
   }
 
   const fileErrorCounts = new Map<string, number>();
+
+  /** Whether a file still exists and is shown in a tab */
+  function isOpenFile(uri: vscode.Uri): boolean {
+    return (
+      fs.existsSync(uri.fsPath) &&
+      vscode.window.tabGroups.all.some((group) =>
+        group.tabs.some(
+          (tab) =>
+            (tab.input as { uri?: vscode.Uri } | undefined)?.uri?.fsPath ===
+            uri.fsPath,
+        ),
+      )
+    );
+  }
   // Serializes handleDiagnosticChangedEvent invocations so overlapping
   // events are processed in order instead of being dropped.
   let diagnosticEventQueue: Promise<void> = Promise.resolve();
@@ -456,6 +471,11 @@ export namespace fileListeners {
       let totalErrorsFixed = 0;
       for (const uri of event.uris) {
         if (shouldIgnoreUri(uri)) {
+          continue;
+        }
+        // Diagnostics of a closed or deleted file are cleared, not fixed
+        if (!isOpenFile(uri)) {
+          fileErrorCounts.delete(uri.fsPath);
           continue;
         }
 
