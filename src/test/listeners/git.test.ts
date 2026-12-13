@@ -1286,6 +1286,8 @@ suite("Git Listeners Test Suite", () => {
         const repository = new GitCliRepository(vscode.Uri.file(linked));
         const disposed = await track(repository);
         await waitForWatcher(repository);
+        // An inspection still running would see the worktree added below
+        await new Promise((resolve) => setTimeout(resolve, 1000));
         disposed.dispose();
         assert.deepStrictEqual(
           watchers.map((watch) => watch.disposed),
