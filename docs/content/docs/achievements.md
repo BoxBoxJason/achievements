@@ -12,56 +12,98 @@ Rows with `<language>` exist once per tracked language: `ada`, `assembly`, `c`, 
 
 ## Productivity
 
-| Achievements | Group | Requirement | Required N |
-| ------------ | ----- | ----------- | ---------- |
-| Code Monkey 1 … Code Monkey 11 | Lines of Code | Write N lines of code | 1 → 10,000,000,000 (11 tiers) |
-| `<language>` Speaker 1 … `<language>` Speaker 16 | Lines of Code | Write N lines of `<language>` code | 2 → 100,000,000 (16 tiers) |
-| Outstanding Commentator 1 … Outstanding Commentator 16 | Lines of Comments | Write N lines of comments | 2 → 100,000,000 (16 tiers) |
-| Copy Ninja 1 … Copy Ninja 16 | Number of Pastes | Paste N times | 1 → 50,000,000 (16 tiers) |
-| Shadow Clone Jutsu 1 … Shadow Clone Jutsu 11 | Multi Cursor Pastes | Paste into multiple cursors at once N times | 1 → 50,000 (11 tiers) |
-| I can fix her 1 … I can fix her 16 | Errors Fixed | Fix N errors | 1 → 50,000,000 (16 tiers) |
-| Shower Avoider 1 … Shower Avoider 14 | time spent | Spend N hours coding | 1 → 1,000,000 (14 tiers) |
-| Tab Hoarder 1 … Tab Hoarder 6 | Number of Simultaneous Tabs | Open N tabs simultaneously | 1 → 100 (6 tiers) |
-| Split Personality 1 … Split Personality 6 | Number of Simultaneous Editor Groups | Open N editor groups simultaneously | 1 → 100 (6 tiers) |
-| Multi-tasker 1 … Multi-tasker 6 | Number of Simultaneous Workspace Folders | Open N workspace folders simultaneously | 1 → 100 (6 tiers) |
-| Remote Worker 1 … Remote Worker 14 | time spent | Spend N hours coding remotely | 1 → 1,000,000 (14 tiers) |
-| Hydra Editing 1 … Hydra Editing 11 | Multi Cursor Sessions | Start multi-cursor editing N times | 1 → 100,000 (11 tiers) |
-| Night Owl 1 … Night Owl 11 | Night Owl Sessions | Start N coding sessions late at night | 1 → 50,000 (11 tiers) |
-| Early Bird 1 … Early Bird 11 | Early Bird Sessions | Start N coding sessions early in the morning | 1 → 50,000 (11 tiers) |
-| Connection Streak 1 … Connection Streak 1000 | Connection Streak | Connect for N consecutive days | 1 → 1,000 (1000 tiers) |
+| Icon | Achievement | Group | Requirement | Required N |
+| ---- | ----------- | ----- | ----------- | ---------- |
+| {{< icon "icons/achievements/productivity/code_monkey.png" >}} | Code Monkey | Lines of Code | Write N lines of code | 1 → 10,000,000,000 (11 tiers) |
+| [per language](#language-icons) | `<language>` Speaker | Lines of Code | Write N lines of `<language>` code | 2 → 100,000,000 (16 tiers) |
+| {{< icon "icons/achievements/productivity/comment.png" >}} | Outstanding Commentator | Lines of Comments | Write N lines of comments | 2 → 100,000,000 (16 tiers) |
+| {{< icon "icons/achievements/shortcut/copy_ninja.png" >}} | Copy Ninja | Number of Pastes | Paste N times | 1 → 50,000,000 (16 tiers) |
+| {{< icon "icons/achievements/shortcut/copy_ninja.png" >}} | Shadow Clone Jutsu | Multi Cursor Pastes | Paste into multiple cursors at once N times | 1 → 50,000 (11 tiers) |
+| {{< icon "icons/achievements/productivity/fix.png" >}} | I can fix her | Errors Fixed | Fix N errors | 1 → 50,000,000 (16 tiers) |
+| {{< icon "icons/achievements/productivity/shower.png" >}} | Shower Avoider | time spent | Spend N hours coding | 1 → 1,000,000 (14 tiers) |
+| {{< icon "icons/achievements/productivity/tab.png" >}} | Tab Hoarder | Number of Simultaneous Tabs | Open N tabs simultaneously | 1 → 100 (6 tiers) |
+| {{< icon "icons/achievements/productivity/split_personality.png" >}} | Split Personality | Number of Simultaneous Editor Groups | Open N editor groups simultaneously | 1 → 100 (6 tiers) |
+| {{< icon "icons/achievements/productivity/multitasker.png" >}} | Multi-tasker | Number of Simultaneous Workspace Folders | Open N workspace folders simultaneously | 1 → 100 (6 tiers) |
+| {{< icon "icons/achievements/productivity/satellite.png" >}} | Remote Worker | time spent | Spend N hours coding remotely | 1 → 1,000,000 (14 tiers) |
+| {{< icon "icons/achievements/productivity/multi_cursor.png" >}} | Hydra Editing | Multi Cursor Sessions | Start multi-cursor editing N times | 1 → 100,000 (11 tiers) |
+| {{< icon "icons/achievements/productivity/owl.png" >}} | Night Owl | Night Owl Sessions | Start N coding sessions late at night | 1 → 50,000 (11 tiers) |
+| {{< icon "icons/achievements/productivity/bird.png" >}} | Early Bird | Early Bird Sessions | Start N coding sessions early in the morning | 1 → 50,000 (11 tiers) |
+| {{< icon "icons/achievements/productivity/streak.png" >}} | Connection Streak | Connection Streak | Connect for N consecutive days | 1 → 1,000 (1000 tiers) |
 
 ## Git
 
-| Achievements | Group | Requirement | Required N |
-| ------------ | ----- | ----------- | ---------- |
-| Committer 1 … Committer 11 | Commits | Commit N times | 1 → 100,000 (11 tiers) |
-| Friend of the Trees 1 … Friend of the Trees 11 | Branches Created | Create N branches | 1 → 50,000 (11 tiers) |
-| Merger 1 … Merger 11 | Merges and Rebases | Merge or rebase N times | 1 → 50,000 (11 tiers) |
-| Amender 1 … Amender 11 | Amends | Amend N times | 1 → 50,000 (11 tiers) |
-| Parallel Universes 1 … Parallel Universes 9 | Worktrees Created | Create N git worktrees | 1 → 5,000 (9 tiers) |
-| Product Shipping 1 … Product Shipping 11 | Pushes | Push N times | 1 → 50,000 (11 tiers) |
+| Icon | Achievement | Group | Requirement | Required N |
+| ---- | ----------- | ----- | ----------- | ---------- |
+| {{< icon "icons/achievements/git/commit.png" >}} | Committer | Commits | Commit N times | 1 → 100,000 (11 tiers) |
+| {{< icon "icons/achievements/git/branch.png" >}} | Friend of the Trees | Branches Created | Create N branches | 1 → 50,000 (11 tiers) |
+| {{< icon "icons/achievements/git/merge.png" >}} | Merger | Merges and Rebases | Merge or rebase N times | 1 → 50,000 (11 tiers) |
+| {{< icon "icons/achievements/git/amend.png" >}} | Amender | Amends | Amend N times | 1 → 50,000 (11 tiers) |
+| {{< icon "icons/achievements/git/branch.png" >}} | Parallel Universes | Worktrees Created | Create N git worktrees | 1 → 5,000 (9 tiers) |
+| {{< icon "icons/achievements/git/push.png" >}} | Product Shipping | Pushes | Push N times | 1 → 50,000 (11 tiers) |
 
 ## VS Code
 
-| Achievements | Group | Requirement | Required N |
-| ------------ | ----- | ----------- | ---------- |
-| Buying Frenzy 1 … Buying Frenzy 6 | Extensions Installed | Install N extensions | 1 → 100 (6 tiers) |
-| Living Dangerously 1 … Living Dangerously 6 | Extensions Outdated | Have N outdated extensions | 1 → 100 (6 tiers) |
-| Pimp my Ride 1 … Pimp my Ride 6 | Themes Installed | Install N themes | 1 → 100 (6 tiers) |
-| Chameleon 1 … Chameleon 9 | Theme Changed | Change theme N times | 1 → 5,000 (9 tiers) |
-| Am I better than everyone ? 1 … Am I better than everyone ? 11 | Debugger Sessions | Start N debugger sessions | 1 → 50,000 (11 tiers) |
-| Breaking Bad 1 … Breaking Bad 11 | Breakpoints | Create N breakpoints | 1 → 100,000 (11 tiers) |
-| Commander 1 … Commander 11 | tasks | Run N vscode tasks (terminal commands) | 1 → 50,000 (11 tiers) |
-| Failure achiever 1 … Failure achiever 11 | tasks | Run N failing vscode tasks or terminal command | 1 → 50,000 (11 tiers) |
-| Works on my Machine 1 … Works on my Machine 11 | tasks | Run N successful vscode tasks or terminal command | 1 → 50,000 (11 tiers) |
-| Portal Opener 1 … Portal Opener 11 | Terminals Opened | Open N terminals | 1 → 50,000 (11 tiers) |
+| Icon | Achievement | Group | Requirement | Required N |
+| ---- | ----------- | ----- | ----------- | ---------- |
+| {{< icon "icons/achievements/extension/extension.png" >}} | Buying Frenzy | Extensions Installed | Install N extensions | 1 → 100 (6 tiers) |
+| {{< icon "icons/achievements/extension/deprecated.png" >}} | Living Dangerously | Extensions Outdated | Have N outdated extensions | 1 → 100 (6 tiers) |
+| {{< icon "icons/achievements/extension/theme.jpg" >}} | Pimp my Ride | Themes Installed | Install N themes | 1 → 100 (6 tiers) |
+| {{< icon "icons/achievements/extension/chameleon.png" >}} | Chameleon | Theme Changed | Change theme N times | 1 → 5,000 (9 tiers) |
+| {{< icon "icons/achievements/debug/session.png" >}} | Am I better than everyone ? | Debugger Sessions | Start N debugger sessions | 1 → 50,000 (11 tiers) |
+| {{< icon "icons/achievements/debug/breakpoint.png" >}} | Breaking Bad | Breakpoints | Create N breakpoints | 1 → 100,000 (11 tiers) |
+| {{< icon "icons/achievements/terminal/task.jpg" >}} | Commander | tasks | Run N vscode tasks (terminal commands) | 1 → 50,000 (11 tiers) |
+| {{< icon "icons/achievements/terminal/fail.jpg" >}} | Failure achiever | tasks | Run N failing vscode tasks or terminal command | 1 → 50,000 (11 tiers) |
+| {{< icon "icons/achievements/terminal/success.jpg" >}} | Works on my Machine | tasks | Run N successful vscode tasks or terminal command | 1 → 50,000 (11 tiers) |
+| {{< icon "icons/achievements/terminal/portal.png" >}} | Portal Opener | Terminals Opened | Open N terminals | 1 → 50,000 (11 tiers) |
 
 ## Files
 
-| Achievements | Group | Requirement | Required N |
-| ------------ | ----- | ----------- | ---------- |
-| Creator 1 … Creator 16 | Files Created | Create N files | 2 → 100,000,000 (16 tiers) |
-| `<language>` Creator 1 … `<language>` Creator 12 | Files Created | Create N files in `<language>` | 1 → 500,000 (12 tiers) |
-| Please Bro, Just One more Refactor 1 … Please Bro, Just One more Refactor 11 | Files Renamed | Rename or Move N files | 1 → 50,000 (11 tiers) |
-| Shaper 1 … Shaper 11 | Resource Created | Create N directories | 1 → 50,000 (11 tiers) |
-| Destroyer 1 … Destroyer 11 | Resource Deleted | Delete N files or directories | 1 → 50,000 (11 tiers) |
+| Icon | Achievement | Group | Requirement | Required N |
+| ---- | ----------- | ----- | ----------- | ---------- |
+| {{< icon "icons/achievements/file/file.png" >}} | Creator | Files Created | Create N files | 2 → 100,000,000 (16 tiers) |
+| [per language](#language-icons) | `<language>` Creator | Files Created | Create N files in `<language>` | 1 → 500,000 (12 tiers) |
+| {{< icon "icons/achievements/file/renamed.png" >}} | Please Bro, Just One more Refactor | Files Renamed | Rename or Move N files | 1 → 50,000 (11 tiers) |
+| {{< icon "icons/achievements/file/directory.png" >}} | Shaper | Resource Created | Create N directories | 1 → 50,000 (11 tiers) |
+| {{< icon "icons/achievements/file/deleted.png" >}} | Destroyer | Resource Deleted | Delete N files or directories | 1 → 50,000 (11 tiers) |
+
+## Language icons
+
+| Language | Lines of Code | Files Created |
+| -------- | --- | --- |
+| `ada` | {{< icon "icons/achievements/speaker/ada.png" >}} | {{< icon "icons/achievements/creator/ada.png" >}} |
+| `assembly` | {{< icon "icons/achievements/speaker/assembly.png" >}} | {{< icon "icons/achievements/creator/assembly.png" >}} |
+| `c` | {{< icon "icons/achievements/speaker/c.png" >}} | {{< icon "icons/achievements/creator/c.png" >}} |
+| `c#` | {{< icon "icons/achievements/speaker/csharp.png" >}} | {{< icon "icons/achievements/creator/csharp.png" >}} |
+| `c++` | {{< icon "icons/achievements/speaker/cpp.png" >}} | {{< icon "icons/achievements/creator/cpp.png" >}} |
+| `cobol` | {{< icon "icons/achievements/speaker/cobol.png" >}} | {{< icon "icons/achievements/creator/cobol.png" >}} |
+| `css` | {{< icon "icons/achievements/speaker/css.png" >}} | {{< icon "icons/achievements/creator/css.png" >}} |
+| `fortran` | {{< icon "icons/achievements/speaker/fortran.png" >}} | {{< icon "icons/achievements/creator/fortran.png" >}} |
+| `go` | {{< icon "icons/achievements/speaker/go.png" >}} | {{< icon "icons/achievements/creator/go.png" >}} |
+| `haskell` | {{< icon "icons/achievements/speaker/haskell.png" >}} | {{< icon "icons/achievements/creator/haskell.png" >}} |
+| `html` | {{< icon "icons/achievements/speaker/html.png" >}} | {{< icon "icons/achievements/creator/html.png" >}} |
+| `java` | {{< icon "icons/achievements/speaker/java.png" >}} | {{< icon "icons/achievements/creator/java.png" >}} |
+| `javascript` | {{< icon "icons/achievements/speaker/javascript.png" >}} | {{< icon "icons/achievements/creator/javascript.png" >}} |
+| `kotlin` | {{< icon "icons/achievements/speaker/kotlin.png" >}} | {{< icon "icons/achievements/creator/kotlin.png" >}} |
+| `less` | {{< icon "icons/achievements/speaker/less.png" >}} | {{< icon "icons/achievements/creator/less.png" >}} |
+| `lua` | {{< icon "icons/achievements/speaker/lua.png" >}} | {{< icon "icons/achievements/creator/lua.png" >}} |
+| `markdown` | {{< icon "icons/achievements/speaker/markdown.png" >}} | {{< icon "icons/achievements/creator/markdown.png" >}} |
+| `matlab` | {{< icon "icons/achievements/speaker/matlab.png" >}} | {{< icon "icons/achievements/creator/matlab.png" >}} |
+| `objective-c` | {{< icon "icons/achievements/speaker/objective-c.png" >}} | {{< icon "icons/achievements/creator/objective-c.png" >}} |
+| `pascal` | {{< icon "icons/achievements/speaker/pascal.png" >}} | {{< icon "icons/achievements/creator/pascal.png" >}} |
+| `perl` | {{< icon "icons/achievements/speaker/perl.png" >}} | {{< icon "icons/achievements/creator/perl.png" >}} |
+| `php` | {{< icon "icons/achievements/speaker/php.png" >}} | {{< icon "icons/achievements/creator/php.png" >}} |
+| `powershell` | {{< icon "icons/achievements/speaker/powershell.png" >}} | {{< icon "icons/achievements/creator/powershell.png" >}} |
+| `python` | {{< icon "icons/achievements/speaker/python.png" >}} | {{< icon "icons/achievements/creator/python.png" >}} |
+| `r` | {{< icon "icons/achievements/speaker/r.png" >}} | {{< icon "icons/achievements/creator/r.png" >}} |
+| `react` | {{< icon "icons/achievements/speaker/react.png" >}} | {{< icon "icons/achievements/creator/react.png" >}} |
+| `ruby` | {{< icon "icons/achievements/speaker/ruby.png" >}} | {{< icon "icons/achievements/creator/ruby.png" >}} |
+| `rust` | {{< icon "icons/achievements/speaker/rust.png" >}} | {{< icon "icons/achievements/creator/rust.png" >}} |
+| `scala` | {{< icon "icons/achievements/speaker/scala.png" >}} | {{< icon "icons/achievements/creator/scala.png" >}} |
+| `scss` | {{< icon "icons/achievements/speaker/scss.png" >}} | {{< icon "icons/achievements/creator/scss.png" >}} |
+| `shell` | {{< icon "icons/achievements/speaker/shell.png" >}} | {{< icon "icons/achievements/creator/shell.png" >}} |
+| `sql` | {{< icon "icons/achievements/speaker/sql.png" >}} | {{< icon "icons/achievements/creator/sql.png" >}} |
+| `swift` | {{< icon "icons/achievements/speaker/swift.png" >}} | {{< icon "icons/achievements/creator/swift.png" >}} |
+| `toml` | {{< icon "icons/achievements/speaker/toml.png" >}} | {{< icon "icons/achievements/creator/toml.png" >}} |
+| `typescript` | {{< icon "icons/achievements/speaker/typescript.png" >}} | {{< icon "icons/achievements/creator/typescript.png" >}} |
+| `vue` | {{< icon "icons/achievements/speaker/vue.png" >}} | {{< icon "icons/achievements/creator/vue.png" >}} |
+| `yaml` | {{< icon "icons/achievements/speaker/yaml.png" >}} | {{< icon "icons/achievements/creator/yaml.png" >}} |

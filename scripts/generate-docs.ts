@@ -13,6 +13,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { StackingTemplates } from "../src/database/model/init/StackingTemplates";
 import { StackingAchievementTemplate } from "../src/database/model/tables/Achievement";
+import { webview } from "../src/views/viewconst";
 
 const ROOT = path.resolve(__dirname, "..");
 const PAGES_DIR = path.join(ROOT, "docs", "content", "docs");
@@ -120,30 +121,62 @@ function thresholds(template: StackingAchievementTemplate): string {
   return `${range} (${tiers} ${tiers === 1 ? "tier" : "tiers"})`;
 }
 
-function titles(title: string, template: StackingAchievementTemplate): string {
-  const tiers = template.maxTier - template.minTier + 1;
-  if (!title.includes("%d")) {
-    return title;
-  }
-  return tiers === 1 ? title.replace("%d", "1") : `${title.replace("%d", "1")} … ${title.replace("%d", String(tiers))}`;
+/** Name shared by every tier of an achievement: its title template without the tier number. */
+function chainName(title: string): string {
+  return title.replace("%d", "").trim();
 }
 
-function achievementRows(templates: StackingAchievementTemplate[], languages: Set<string>): string[] {
+/** Asset paths of the achievement icons, by icon key. */
+const ICONS: Record<string, string[]> = Object.assign({}, ...Object.values(webview.icons.achievements));
+
+/** Renders an achievement icon with the site's `icon` shortcode. */
+function icon(key: string): string {
+  if (!(key in ICONS)) {
+    throw new Error(`No asset for achievement icon ${key}`);
+  }
+  return `{{< icon "${ICONS[key].join("/")}" >}}`;
+}
+
+/** Icons of the per-language achievements: language -> group -> rendered icon. */
+type LanguageIcons = Map<string, Map<string, string>>;
+
+function achievementRows(templates: StackingAchievementTemplate[], languages: LanguageIcons): string[] {
   return templates
     .filter((template) => !template.hidden)
     .map((template) => {
       let title = template.title;
       let description = genericDescription(template);
+      let image: string;
       if (template.criterias[0].includes("_")) {
         const language = variantLanguage(template);
-        languages.add(language);
+        const icons = languages.get(language) ?? new Map<string, string>();
+        languages.set(language, icons.set(template.group, icon(template.icon)));
+        image = "[per language](#language-icons)";
         // Whole words only: the "r" language must not match the "r" of "Write".
         const word = new RegExp(`(?<![\\w#+-])${language.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\w#+-])`);
         title = title.replace(word, "`<language>`");
         description = description.replace(word, "`<language>`");
+      } else {
+        image = icon(template.icon);
       }
-      return `| ${cell(titles(title, template))} | ${cell(template.group)} | ${cell(description)} | ${thresholds(template)} |`;
+      return `| ${image} | ${cell(chainName(title))} | ${cell(template.group)} | ${cell(description)} | ${thresholds(template)} |`;
     });
+}
+
+/** One row per language, one column per group of per-language achievements. */
+function languageIconsSection(languages: LanguageIcons): string {
+  const groups = [...new Set([...languages.values()].flatMap((icons) => [...icons.keys()]))];
+  const rows = [...languages.keys()]
+    .sort()
+    .map((language) => `| ${[code(language), ...groups.map((group) => languages.get(language)?.get(group) ?? "")].join(" | ")} |`);
+
+  return [
+    "## Language icons",
+    "",
+    `| Language | ${groups.map(cell).join(" | ")} |`,
+    `| -------- | ${groups.map(() => "---").join(" | ")} |`,
+    ...rows,
+  ].join("\n");
 }
 
 function achievementsPage(): string {
@@ -154,7 +187,7 @@ function achievementsPage(): string {
     ["VS Code", StackingTemplates.vscode],
     ["Files", StackingTemplates.files],
   ];
-  const languages = new Set<string>();
+  const languages: LanguageIcons = new Map();
   const sections: string[] = [];
 
   for (const [name, namespace] of categories) {
@@ -173,14 +206,14 @@ function achievementsPage(): string {
       rows.push(...unique.values());
     }
     sections.push(
-      `## ${name}\n\n| Achievements | Group | Requirement | Required N |\n| ------------ | ----- | ----------- | ---------- |\n${rows.join("\n")}`,
+      `## ${name}\n\n| Icon | Achievement | Group | Requirement | Required N |\n| ---- | ----------- | ----- | ----------- | ---------- |\n${rows.join("\n")}`,
     );
   }
 
   const intro = [
     "Every achievement comes in tiers: each tier raises the required value N, and earns more experience.",
     "",
-    `Rows with \`<language>\` exist once per tracked language: ${[...languages].sort().map(code).join(", ")}.`,
+    `Rows with \`<language>\` exist once per tracked language: ${[...languages.keys()].sort().map(code).join(", ")}.`,
   ].join("\n");
 
   return page(
@@ -188,7 +221,7 @@ function achievementsPage(): string {
     40,
     "The full catalogue of achievements you can unlock in VS Code, with their tiers, requirements and the values needed for each tier.",
     intro,
-    sections.join("\n\n"),
+    [...sections, languageIconsSection(languages)].join("\n\n"),
   );
 }
 
