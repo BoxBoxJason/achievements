@@ -136,24 +136,25 @@ export namespace db_model {
    *
    * @param {string} reason The failure that made the database unusable
    * @returns {Promise<void>}
+   * @throws {Error} When the file cannot be moved aside
+   *
+   * @see _proofs/Proofs/Database/Persistence/Save.lean
    */
   async function quarantineDatabase(reason: string): Promise<void> {
     const backupPath = `${DATABASE_PATH}.corrupted-${Date.now()}`;
-    let backedUp = false;
     try {
       await fs.promises.rename(DATABASE_PATH, backupPath);
-      backedUp = true;
     } catch (err) {
-      logger.error(
-        `Failed to move the corrupted database aside: ${(err as Error).message}`,
+      // Going on would overwrite the only copy with an empty database
+      throw new Error(
+        `the database is damaged (${reason}) and could not be moved aside: ${(err as Error).message}`,
+        { cause: err },
       );
     }
 
     logger.showError(
       `Achievements: the database was damaged (${reason}) and has been reset. ` +
-        (backedUp
-          ? `The previous file was kept at ${backupPath}.`
-          : "The previous file could not be kept."),
+        `The previous file was kept at ${backupPath}.`,
     );
   }
 
