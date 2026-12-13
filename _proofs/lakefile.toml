@@ -1,0 +1,12 @@
+name = "proofs"
+defaultTargets = ["Proofs"]
+
+[leanOptions]
+autoImplicit = false
+# `sorry` is a warning: fail the build on it
+warningAsError = true
+
+[[lean_lib]]
+name = "Proofs"
+# Every module under Proofs/ is built, no index file to maintain
+globs = ["Proofs.+"]

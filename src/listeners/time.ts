@@ -108,6 +108,7 @@ export namespace timeListeners {
     }
   }
 
+  /** @see _proofs/Proofs/Listeners/Time/Focus.lean */
   export async function handleWindowStateChange(windowState: vscode.WindowState) {
     if (windowState.focused) {
       sessionStart = new Date();
@@ -164,6 +165,8 @@ export namespace timeListeners {
    * @param {string} sessionsCriteria - Criteria name to increase
    * @param {Date} sessionStartDate - The date/time the session started at
    * @returns {Promise<void>}
+   *
+   * @see _proofs/Proofs/Listeners/Time/OncePerDay.lean
    */
   async function trackTimeOfDaySessionOnce(
     lastDateCriteria: string,

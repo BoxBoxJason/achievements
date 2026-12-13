@@ -43,6 +43,8 @@ export type SqlOrderable = number | string | boolean | null | undefined;
  * @param {SqlOrderable} a - The first value
  * @param {SqlOrderable} b - The second value
  * @returns {number} - Negative, zero or positive, as Array.prototype.sort expects
+ *
+ * @see _proofs/Proofs/Utils/Ordering.lean
  */
 export function compareValues(a: SqlOrderable, b: SqlOrderable): number {
   const rank = (value: SqlOrderable) =>

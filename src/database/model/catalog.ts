@@ -125,6 +125,8 @@ export namespace catalog {
    * @param {Map<string, CatalogAchievement>} titles - Its entries by title
    * @param {StackingAchievementTemplate} template - The template
    * @param {number} multiplier - Multiplier of the criteria values
+   *
+   * @see _proofs/Proofs/Database/Catalog/Thresholds.lean
    */
   function addTemplate(
     list: CatalogAchievement[],
@@ -187,6 +189,8 @@ export namespace catalog {
    * Builds the catalog and its lookup tables, once
    *
    * @returns {CatalogAchievement[]} - Every achievement, by id
+   *
+   * @see _proofs/Proofs/Database/Catalog/Shipped.lean
    */
   function build(): CatalogAchievement[] {
     if (entries) {

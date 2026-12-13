@@ -473,6 +473,8 @@ class Achievement {
    *
    * @param {AchievementSelectRequestFilters} filters - The filters to apply
    * @returns {Promise<{ count: number | null; achievements: AchievementRow[] }>} - The list of achievements
+   *
+   * @see _proofs/Proofs/Database/Achievement/Pagination.lean
    */
   static async getAchievementsRawFormat(
     filters: AchievementSelectRequestFilters,
@@ -567,6 +569,8 @@ class Achievement {
    *
    * @param {AchievementChainSelectRequestFilters} filters - The filters to apply
    * @returns {Promise<{ count: number | null; chains: AchievementChainRow[] }>} - The list of chains
+   *
+   * @see _proofs/Proofs/Database/Achievement/Chains.lean
    */
   static async getAchievementChainsRawFormat(
     filters: AchievementChainSelectRequestFilters,

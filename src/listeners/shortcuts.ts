@@ -37,6 +37,8 @@ export namespace shortcutsListeners {
    * Count a paste, and a multi-cursor paste when it lands on several cursors.
    *
    * @param {number} cursors - Number of cursors the text is pasted on
+   *
+   * @see _proofs/Proofs/Listeners/Shortcuts/Pastes.lean
    */
   function countPaste(cursors: number): void {
     ProgressionController.increaseProgression(

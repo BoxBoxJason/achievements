@@ -70,6 +70,8 @@ interface LockMetadata {
  * @function isReadOnly - Returns whether the extension is in readonly mode
  * @function holdsLock - Verifies that this instance still owns the lock
  * @function getLockFilePath - Returns the lock file path for a database path
+ *
+ * @see _proofs/Proofs/Database/Lock/Exclusivity.lean
  */
 export namespace db_lock {
   /**
@@ -87,6 +89,8 @@ export namespace db_lock {
    *
    * @param dbPath - The database file path
    * @returns The lock file path
+   *
+   * @see _proofs/Proofs/Database/Lock/FileName.lean
    */
   export function getLockFilePath(dbPath: string): string {
     // Use os.tmpdir() which works on all platforms (Linux, Windows, macOS)
