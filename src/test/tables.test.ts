@@ -311,6 +311,31 @@ suite("Tables Test Suite", () => {
     );
   });
 
+  test("Progression: maximize should compare numeric progressions as numbers", async () => {
+    const name = constants.criteria.MAX_CONNECTION_STREAK;
+    const value = async () =>
+      (await Progression.getProgressionsRawFormat({ name }))[0].value;
+    await Progression.updateValue({ name }, "9");
+
+    assert.strictEqual((await Progression.updateValue({ name }, "10", true)).length, 1);
+    assert.strictEqual(await value(), "10");
+    assert.strictEqual((await Progression.updateValue({ name }, "9", true)).length, 0);
+    assert.strictEqual((await Progression.updateValue({ name }, "10", true)).length, 0);
+    assert.strictEqual(await value(), "10");
+
+    // Text progressions compare as text
+    const dateName = constants.criteria.LAST_STREAK_DATE;
+    await Progression.updateValue({ name: dateName }, "2025-01-09");
+    assert.strictEqual(
+      (await Progression.updateValue({ name: dateName }, "2025-01-10", true)).length,
+      1,
+    );
+    assert.strictEqual(
+      (await Progression.updateValue({ name: dateName }, "2024-12-31", true)).length,
+      0,
+    );
+  });
+
   test("Achievement: catalog ids and titles should be unique, tiers chained", () => {
     const entries = catalog.all();
     assert.strictEqual(new Set(entries.map((entry) => entry.id)).size, entries.length);

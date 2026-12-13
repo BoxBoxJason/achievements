@@ -140,6 +140,37 @@ suite("Connection Streak Test Suite", () => {
     assert.strictEqual(progs[constants.criteria.MAX_CONNECTION_STREAK], 2);
   });
 
+  test("Max streak goes past 9 days", async () => {
+    for (let day = 1; day <= 12; day++) {
+      const date = `2023-01-${String(day).padStart(2, "0")}`;
+      mockDate(`${date}T12:00:00Z`);
+      const session = await DailySession.getOrCreate(date);
+      await session.increase(100);
+      await TimeSpentController.updateConnectionStreak();
+    }
+
+    const progs = await ProgressionController.getProgressions();
+    assert.strictEqual(progs[constants.criteria.CURRENT_CONNECTION_STREAK], 12);
+    assert.strictEqual(progs[constants.criteria.MAX_CONNECTION_STREAK], 12);
+  });
+
+  test("Max streak takes a broken current streak above it", async () => {
+    await ProgressionController.updateProgressions([
+      { name: constants.criteria.CURRENT_CONNECTION_STREAK, value: "15" },
+      { name: constants.criteria.MAX_CONNECTION_STREAK, value: "9" },
+      { name: constants.criteria.LAST_STREAK_DATE, value: "2023-01-01" },
+    ]);
+
+    mockDate("2023-01-03T12:00:00Z");
+    const session = await DailySession.getOrCreate("2023-01-03");
+    await session.increase(100);
+    await TimeSpentController.updateConnectionStreak();
+
+    const progs = await ProgressionController.getProgressions();
+    assert.strictEqual(progs[constants.criteria.CURRENT_CONNECTION_STREAK], 1);
+    assert.strictEqual(progs[constants.criteria.MAX_CONNECTION_STREAK], 15);
+  });
+
   test("Idempotency within same day", async () => {
     mockDate("2023-01-01T12:00:00Z");
 

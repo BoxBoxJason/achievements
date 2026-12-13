@@ -24,13 +24,13 @@ export namespace TimeSpentController {
     const fourteenDaysAgoString = fourteenDaysAgo.toISOString().split("T")[0];
 
     const firstDayOfMonth = new Date(
-      currentDate.getFullYear(),
-      currentDate.getMonth(),
-      1,
+      Date.UTC(currentDate.getUTCFullYear(), currentDate.getUTCMonth(), 1),
     );
     const firstDayOfMonthString = firstDayOfMonth.toISOString().split("T")[0];
 
-    const firstDayOfYear = new Date(currentDate.getFullYear(), 0, 1);
+    const firstDayOfYear = new Date(
+      Date.UTC(currentDate.getUTCFullYear(), 0, 1),
+    );
     const firstDayOfYearString = firstDayOfYear.toISOString().split("T")[0];
 
     logger.debug("JOB: Updating time spent counters");
@@ -116,25 +116,22 @@ export namespace TimeSpentController {
 
     // Get yesterday's session
     const yesterdayDate = new Date(currentDate);
-    yesterdayDate.setDate(yesterdayDate.getDate() - 1);
+    yesterdayDate.setUTCDate(yesterdayDate.getUTCDate() - 1);
     const yesterdayDateString = yesterdayDate.toISOString().split("T")[0];
 
     const yesterdaySession =
       await DailySession.getOrCreate(yesterdayDateString);
 
-    let newStreak = 1;
-
-    if (yesterdaySession.duration > 0) {
-      const currentStreakProgressions = await Progression.getProgressions({
+    const currentStreakProgression = (
+      await Progression.getProgressions({
         name: constants.criteria.CURRENT_CONNECTION_STREAK,
-      });
-      const currentStreakProgression = currentStreakProgressions[0];
-      const currentStreak = currentStreakProgression
-        ? Number.parseInt(currentStreakProgression.value as string)
-        : 0;
+      })
+    )[0];
+    const currentStreak = currentStreakProgression
+      ? Number.parseInt(String(currentStreakProgression.value)) || 0
+      : 0;
 
-      newStreak = currentStreak + 1;
-    }
+    const newStreak = yesterdaySession.duration > 0 ? currentStreak + 1 : 1;
 
     // Update current streak
     await ProgressionController.updateProgression(
@@ -145,7 +142,7 @@ export namespace TimeSpentController {
     // Update max streak
     await ProgressionController.updateProgression(
       constants.criteria.MAX_CONNECTION_STREAK,
-      newStreak,
+      Math.max(newStreak, currentStreak),
       true,
     );
 
