@@ -98,7 +98,7 @@ export async function activate(context: vscode.ExtensionContext) {
   // and we're not in test mode
   if (context.extensionMode !== vscode.ExtensionMode.Test && hasWriteAccess) {
     await activateListeners(context);
-  } else if (!hasWriteAccess) {
+  } else if (configuration.enabled && !hasWriteAccess) {
     // If we don't have write access, show a UI warning and keep listeners disabled
     showReadOnlyUI(context);
   }

@@ -62,7 +62,7 @@ Paths are under `Proofs/`.
 | Commands = successful + failed | `Listeners/Tasks/Outcomes` |
 | Comment lines never outnumber lines | `Listeners/Files/Lines` |
 | Multi-cursor pastes never outnumber pastes | `Listeners/Shortcuts/Pastes` |
-| When enabled, the read-only warning means the lock is held elsewhere | `Activation` |
+| The read-only warning means another window holds the lock | `Activation` |
 | A rename is not also a creation and a deletion | `Listeners/Files/Rename` |
 | A watcher event delivered twice counts once | `Listeners/Files/Repeats` |
 | The start of a `git pull` rebase is recognized whatever its arguments | `Listeners/Git/Rebase` |
