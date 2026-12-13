@@ -178,7 +178,14 @@ export namespace timeListeners {
     sessionsCriteria: string,
     sessionStartDate: Date
   ): Promise<void> {
-    const currentDateString = sessionStartDate.toISOString().split("T")[0];
+    // The hour windows are local, so the day they are counted on is too
+    const currentDateString = [
+      sessionStartDate.getFullYear(),
+      sessionStartDate.getMonth() + 1,
+      sessionStartDate.getDate(),
+    ]
+      .map((part) => String(part).padStart(2, "0"))
+      .join("-");
 
     const lastDateProgressions = await Progression.getProgressions({
       name: lastDateCriteria,

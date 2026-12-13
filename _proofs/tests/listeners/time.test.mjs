@@ -21,3 +21,21 @@ test("Focus.interval_counted: a repeated focus keeps the interval", async () => 
   assert.equal(await focus(a, [[0, true], [50, true], [60, false]]), 60);
   await a.close();
 });
+
+test("OncePerDay.once_per_local_date: one night owl session per night", async () => {
+  const timezone = process.env.TZ;
+  process.env.TZ = "Etc/GMT-2"; // UTC+2
+  try {
+    const a = await listeners();
+    await a.time.timeListeners.trackTimeOfDaySession(new Date(2026, 0, 5, 0, 0));
+    await a.time.timeListeners.trackTimeOfDaySession(new Date(2026, 0, 5, 3, 0));
+    assert.equal(await a.value("nightOwlSessionsCount"), 1);
+    await a.close();
+  } finally {
+    if (timezone === undefined) {
+      delete process.env.TZ;
+    } else {
+      process.env.TZ = timezone;
+    }
+  }
+});

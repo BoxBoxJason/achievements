@@ -1,22 +1,28 @@
 /-!
-# One night owl / early bird session per day
+# One night owl / early bird session per local date
 
-Models `trackTimeOfDaySessionOnce` (`src/listeners/time.ts`): the window is in
-local hours, the deduplication key is the UTC date.
+Models `trackTimeOfDaySessionOnce` (`src/listeners/time.ts`): the hour window
+and the deduplication key both use local time.
 -/
 
 namespace OncePerDay
 
 /-- `(last tracked date, sessions)` -/
-def track (s : Option Nat × Nat) (utcDate : Nat) : Option Nat × Nat :=
-  if s.1 = some utcDate then s else (some utcDate, s.2 + 1)
+def track (s : Option Nat × Nat) (date : Nat) : Option Nat × Nat :=
+  if s.1 = some date then s else (some date, s.2 + 1)
 
-/-- At most one session per UTC date -/
-theorem once_per_utc_date (s : Option Nat × Nat) (d : Nat) :
-    track (track s d) d = track s d := by
+/-- Date of a local time in hours -/
+def localDate (hours : Nat) : Nat := hours / 24
+
+theorem once_per_date (s : Option Nat × Nat) (d : Nat) : track (track s d) d = track s d := by
   unfold track
   split
   · rename_i h; simp
   · simp
+
+/-- Two times of one local date count once, in any time zone -/
+theorem once_per_local_date (s : Option Nat × Nat) (a b : Nat) (h : localDate a = localDate b) :
+    track (track s (localDate a)) (localDate b) = track s (localDate a) := by
+  rw [← h]; exact once_per_date s _
 
 end OncePerDay
