@@ -39,6 +39,9 @@ let lastConfirmedAt = 0;
 let now: () => number = Date.now;
 
 // Lock configuration
+// Longest database path whose encoding fits in a file name, along with the
+// suffix of the temporary markers
+const MAX_ENCODED_PATH_BYTES = 153;
 // A lock whose timestamp has not been refreshed within this window is treated as
 // abandoned (e.g. left behind by an ungraceful shutdown) and can be taken over.
 const LOCK_STALE_THRESHOLD_MS = 15000; // 15 seconds
@@ -97,7 +100,12 @@ export namespace db_lock {
     // and handles readOnlyRootFs scenarios better
     const tmpDir = os.tmpdir();
     // Create a unique but deterministic name based on the database path
-    const dbPathHash = Buffer.from(dbPath).toString("base64url");
+    // Longer paths are hashed. Shorter ones keep the encoding earlier versions
+    // use, so both contend for the same lock during an upgrade.
+    const dbPathHash =
+      Buffer.byteLength(dbPath) <= MAX_ENCODED_PATH_BYTES
+        ? Buffer.from(dbPath).toString("base64url")
+        : `sha256-${crypto.createHash("sha256").update(dbPath).digest("hex")}`;
     return path.join(tmpDir, `achievements-db-${dbPathHash}.lock`);
   }
 
@@ -284,7 +292,7 @@ export namespace db_lock {
     isExpected: (moved: LockMetadata | null) => boolean,
     token: string,
   ): "removed" | "missing" | "restored" {
-    const asidePath = `${lockPath}.${token}.stale`;
+    const asidePath = `${lockPath}.${token}.old`;
     try {
       // Only one instance can move a given file away
       fs.renameSync(lockPath, asidePath);
