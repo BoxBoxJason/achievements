@@ -271,6 +271,66 @@ suite("Tables Test Suite", () => {
     assert.match(plan, /idx_achievements_chain_key/);
   });
 
+  test("Progression: completed achievements should be looked up from the updated progressions", async () => {
+    const db = await db_model.getDB();
+    const progressionId = db_model.get<{ id: number }>(
+      db,
+      "SELECT id FROM progressions LIMIT 1",
+    )?.id;
+    assert.ok(progressionId);
+    const plan = db
+      .exec(
+        `EXPLAIN QUERY PLAN ${Progression.achieveCompletedAchievementsQuery(1)}`,
+        [progressionId, new Date().toISOString()],
+      )[0]
+      .values.map((row) => String(row[3]))
+      .join("\n");
+    assert.match(plan, /idx_achievement_criterias_progression_id/);
+    assert.doesNotMatch(plan, /idx_achievements_achieved/);
+  });
+
+  test("Progression: an achievement should unlock when its last unmet criterion is met alone", async () => {
+    await Progression.toDB([
+      new Progression({ name: "multi_a", value: 10, type: "number" }),
+      new Progression({ name: "multi_b", value: 0, type: "number" }),
+    ]);
+    await Achievement.fromStackingTemplateToDB({
+      title: "Multi Criteria %d",
+      icon: "test-icon",
+      category: "test-category",
+      group: "multi-group",
+      labels: [],
+      criterias: ["multi_a", "multi_b"],
+      criteriasFunctions: [() => 10, () => 5],
+      description: "Multi criteria",
+      minTier: 1,
+      maxTier: 1,
+      expFunction: () => 100,
+      hidden: false,
+      requires: [],
+    });
+    const db = await db_model.getDB();
+    const idOf = (name: string) =>
+      db_model.get<{ id: number }>(
+        db,
+        "SELECT id FROM progressions WHERE name = ?",
+        [name],
+      )!.id;
+    const [idA, idB] = [idOf("multi_a"), idOf("multi_b")];
+
+    assert.deepStrictEqual(
+      await Progression.achieveCompletedAchievements([idA]),
+      [],
+    );
+
+    db.run("UPDATE progressions SET value = '5' WHERE id = ?", [idB]);
+    const achieved = await Progression.achieveCompletedAchievements([idB]);
+    assert.deepStrictEqual(
+      achieved.map((a) => a.title),
+      ["Multi Criteria 1"],
+    );
+  });
+
   test("Achievement: every default achievement should belong to a chain", async () => {
     const db = await db_model.getDB();
     const row = db_model.get<{ missing: number }>(
