@@ -247,7 +247,7 @@
     "changelog": "git-cliff -c cliff.toml -o CHANGELOG.md",
     "docs:generate": "ts-node scripts/generate-docs.ts",
     "docs:check": "ts-node scripts/generate-docs.ts --check",
-    "proofs:check": "node _proofs/generate.mjs --check && cd _proofs && lake build"
+    "proofs:check": "node _proofs/generate.mjs --check && cd _proofs && lake build && cd .. && node --test \"_proofs/tests/**/*.test.mjs\""
   },
   "devDependencies": {
     "@eslint-react/eslint-plugin": "5.28.8",

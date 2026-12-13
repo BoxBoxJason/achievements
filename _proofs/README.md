@@ -7,15 +7,15 @@ asserting them.
 npm run proofs:check   # needs elan: https://github.com/leanprover/elan
 ```
 
-The command checks that the generated catalog data is current and builds every
-proof.
+The command checks that the generated catalog data is current, builds every
+proof and runs the tests.
 
 ## What a proof covers
 
 The theorems are about hand-written **models** of the TypeScript, not the
 TypeScript itself. Each file names what it models: update it when that code
 changes. Only the catalog data is generated from the source
-(`generate.mjs`).
+(`generate.mjs`), and `tests/` run the real code on the cases the proofs cover.
 
 Assumed, not proven:
 
@@ -31,7 +31,7 @@ complete.
 
 ## Layout
 
-`Proofs/` mirrors `src/`. Put a proof under the directory of the
+`Proofs/` and `tests/` mirror `src/`. Put a proof under the directory of the
 code it models, one topic per file; `lake` builds every file it finds.
 
 ## Invariants
@@ -64,3 +64,4 @@ Paths are under `Proofs/`.
 | Comment lines never outnumber lines | `Listeners/Files/Lines` |
 | Multi-cursor pastes never outnumber pastes | `Listeners/Shortcuts/Pastes` |
 | When enabled, the read-only warning means the lock is held elsewhere | `Activation` |
+| A rename is not also a creation and a deletion | `Listeners/Files/Rename` |
