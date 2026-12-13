@@ -1,16 +1,17 @@
 /-!
 # Ignore settings
 
-Models `shouldIgnoreUri` (`src/listeners/files.ts`): the cached lists are
-reloaded on a configuration change only by the files listener.
+Models `watchIgnoreSettings` (`src/listeners/files.ts`), registered by
+`activateListeners` whichever listeners are enabled.
 -/
 
 namespace Files
 
-/-- Cached setting after it changes to `value` -/
-def reload (filesListener : Bool) (cached value : Nat) : Nat :=
-  if filesListener then value else cached
+/-- Cached setting after it changes to `value`; the watcher does not depend on
+any listener being enabled -/
+def reload (_filesListener : Bool) (_cached value : Nat) : Nat := value
 
-theorem applied_with_files_listener (cached value : Nat) : reload true cached value = value := rfl
+theorem always_applied (filesListener : Bool) (cached value : Nat) :
+    reload filesListener cached value = value := rfl
 
 end Files

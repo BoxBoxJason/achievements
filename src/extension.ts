@@ -9,7 +9,7 @@ import { ProgressionController } from "./database/controller/progressions";
 import { config } from "./config/config";
 import { AchievementsWebview } from "./views/management";
 import { registerAchievementsStatusBar } from "./views/statusbar";
-import { fileListeners } from "./listeners/files";
+import { fileListeners, watchIgnoreSettings } from "./listeners/files";
 import { gitListeners } from "./listeners/git";
 import { timeListeners } from "./listeners/time";
 import { tabListeners } from "./listeners/tabs";
@@ -183,6 +183,7 @@ async function activateListeners(
   context: vscode.ExtensionContext,
 ): Promise<void> {
   const listeners: [string, () => void | Promise<void>][] = [
+    ["ignore settings", () => watchIgnoreSettings(context)],
     ["files", () => fileListeners.activate(context)],
     ["git", () => gitListeners.activate(context)],
     ["time", () => timeListeners.activate(context)],

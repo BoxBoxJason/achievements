@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { stubVscode, tempDir } from "../../harness.mjs";
+import { load, stubVscode, tempDir } from "../../harness.mjs";
 import { app } from "../app.mjs";
 
 /** The files listeners over a stub where every resource is a file. */
@@ -74,4 +74,17 @@ test("Files.cleared_counts_nothing: closing or deleting a file is not fixing it"
   await report(0, true); // deleted, tab still shown
   assert.equal(await a.value("errorsFixedCount"), 2);
   await a.close();
+});
+
+test("Files.always_applied: ignore settings reload without the files listener", async () => {
+  const vscode = stubVscode({ "ignore.files": ["a.ts"], "ignore.directories": [] });
+  let changed;
+  vscode.workspace.onDidChangeConfiguration = (listener) => void (changed = listener);
+  const { files } = await load({ files: "src/listeners/files" }, vscode);
+  files.watchIgnoreSettings({ subscriptions: [] });
+  const file = { scheme: "file", fsPath: "/w/b.ts" };
+  assert.equal(files.shouldIgnoreUri(file), false);
+  vscode.settings["ignore.files"] = ["b.ts"];
+  changed({ affectsConfiguration: (key) => key === "achievements.ignore.files" });
+  assert.equal(files.shouldIgnoreUri(file), true);
 });

@@ -39,6 +39,29 @@ function refreshIgnoredMatchers(): void {
 }
 
 /**
+ * Reload the ignore lists when their settings change. Every listener filtering
+ * with shouldIgnoreUri relies on it, whichever of them are enabled.
+ *
+ * @param {vscode.ExtensionContext} context - Extension context
+ *
+ * @see _proofs/Proofs/Listeners/Files/Ignore.lean
+ */
+export function watchIgnoreSettings(context: vscode.ExtensionContext): void {
+  vscode.workspace.onDidChangeConfiguration(
+    (event) => {
+      if (
+        event.affectsConfiguration("achievements.ignore.files") ||
+        event.affectsConfiguration("achievements.ignore.directories")
+      ) {
+        refreshIgnoredMatchers();
+      }
+    },
+    null,
+    context.subscriptions,
+  );
+}
+
+/**
  * Check if a given URI should be ignored for progression counting based on its path and file name.
  *
  * @param {vscode.Uri} uri - The URI to check
@@ -180,19 +203,6 @@ export namespace fileListeners {
       // Diagnostics changes
       vscode.languages.onDidChangeDiagnostics(
         handleDiagnosticChangedEvent,
-        null,
-        context.subscriptions,
-      );
-
-      vscode.workspace.onDidChangeConfiguration(
-        (event) => {
-          if (
-            event.affectsConfiguration("achievements.ignore.files") ||
-            event.affectsConfiguration("achievements.ignore.directories")
-          ) {
-            refreshIgnoredMatchers();
-          }
-        },
         null,
         context.subscriptions,
       );
