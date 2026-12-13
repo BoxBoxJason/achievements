@@ -1,22 +1,25 @@
 /-!
-# `compareValues` against SQLite's `ORDER BY`
+# Text order
 
-Models `src/utils/sqlite.ts`. JavaScript compares UTF-16 code units, SQLite's
-binary collation compares UTF-8 bytes, which follows code points.
+Models `compareValues` (`src/utils/sqlite.ts`), which compares the UTF-8 bytes
+of texts as SQLite's binary collation does.
 -/
 
 namespace Sqlite
 
-/-- UTF-16 code units of a code point -/
-def utf16 (c : Nat) : List Nat :=
-  if c < 0x10000 then [c]
-  else [0xD800 + (c - 0x10000) / 0x400, 0xDC00 + (c - 0x10000) % 0x400]
+/-- UTF-8 bytes of a code point -/
+def utf8 (c : Nat) : List Nat :=
+  if c < 0x80 then [c]
+  else if c < 0x800 then [0xC0 + c / 64, 0x80 + c % 64]
+  else if c < 0x10000 then [0xE0 + c / 4096, 0x80 + c / 64 % 64, 0x80 + c % 64]
+  else [0xF0 + c / 262144, 0x80 + c / 4096 % 64, 0x80 + c / 64 % 64, 0x80 + c % 64]
 
-/-- Both orders agree below the surrogate range -/
-theorem agree_below_surrogates (a b : Nat) (ha : a < 0xD800) (hb : b < 0xD800) :
-    utf16 a < utf16 b ↔ a < b := by
-  have h : ∀ c, c < 0xD800 → utf16 c = [c] := fun c hc => by
-    rw [utf16, ite_eq_left (by omega)]
-  simp [h a ha, h b hb, List.cons_lt_cons_iff]
+/-- Byte order is code point order, above the surrogate range too -/
+theorem byte_order_is_code_point_order (a b : Nat) (ha : a < 0x110000) (hb : b < 0x110000) :
+    utf8 a < utf8 b ↔ a < b := by
+  unfold utf8
+  repeat' split
+  all_goals simp [List.cons_lt_cons_iff]
+  all_goals omega
 
 end Sqlite
