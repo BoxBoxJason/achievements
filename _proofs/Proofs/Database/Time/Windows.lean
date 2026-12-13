@@ -24,10 +24,11 @@ theorem wider_counts_more (narrow wide : Nat → Bool) (h : ∀ d, narrow d = tr
     · cases hw : wide s.1 <;> simp [hn, hw] <;> omega
     · simp [hn, h _ hn]; omega
 
-/-- `floor((end - start) / 1000)` -/
-def duration (start stop : Int) : Int := (stop - start) / 1000
+/-- `elapsedSeconds`: `max 0 (floor((end - start) / 1000))` -/
+def duration (start stop : Int) : Int := max 0 ((stop - start) / 1000)
 
-theorem duration_nonneg {start stop : Int} (h : start ≤ stop) : 0 ≤ duration start stop := by
+/-- A recorded duration is never negative, even if the wall clock steps back -/
+theorem duration_nonneg (start stop : Int) : 0 ≤ duration start stop := by
   unfold duration; omega
 
 /-- `date >= today - 13` -/

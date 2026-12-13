@@ -39,3 +39,9 @@ test("OncePerDay.once_per_local_date: one night owl session per night", async ()
     }
   }
 });
+
+test("Time.duration_nonneg: a clock stepping back subtracts nothing", async () => {
+  const a = await listeners();
+  assert.equal(await focus(a, [[60, true], [0, false]]), 0);
+  await a.close();
+});

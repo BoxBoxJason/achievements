@@ -22,6 +22,15 @@ const EARLY_BIRD_START_HOUR = 5;
 const EARLY_BIRD_END_HOUR = 7;
 
 /**
+ * Whole seconds between two readings of the wall clock, 0 if it stepped back
+ *
+ * @see _proofs/Proofs/Database/Time/Windows.lean
+ */
+function elapsedSeconds(start: Date, end: Date): number {
+  return Math.max(0, Math.floor((end.getTime() - start.getTime()) / 1000));
+}
+
+/**
  * Time related events listeners functions and handlers
  *
  * @namespace timeListeners
@@ -79,9 +88,7 @@ export namespace timeListeners {
         logger.debug("CRONJOB: time spent auto save");
         if (sessionStart && db_model.isReady()) {
           const sessionEnd = new Date();
-          const sessionDuration = Math.floor(
-            (sessionEnd.getTime() - sessionStart.getTime()) / 1000
-          );
+          const sessionDuration = elapsedSeconds(sessionStart, sessionEnd);
           dailySession = await getCurrentDailySession();
           await dailySession.increase(sessionDuration);
           await trackRemoteTimeSpent(sessionDuration);
@@ -123,9 +130,7 @@ export namespace timeListeners {
       dailySession = await getCurrentDailySession();
       // Process session duration
       const sessionEnd = new Date();
-      const sessionDuration = Math.floor(
-        (sessionEnd.getTime() - sessionStart.getTime()) / 1000
-      );
+      const sessionDuration = elapsedSeconds(sessionStart, sessionEnd);
       // Increase daily session duration in the database
       await dailySession.increase(sessionDuration);
       await trackRemoteTimeSpent(sessionDuration);
@@ -234,9 +239,7 @@ export namespace timeListeners {
     }
     if (sessionStart) {
       const sessionEnd = new Date();
-      const sessionDuration = Math.floor(
-        (sessionEnd.getTime() - sessionStart.getTime()) / 1000
-      );
+      const sessionDuration = elapsedSeconds(sessionStart, sessionEnd);
       dailySession = await getCurrentDailySession();
       await dailySession.increase(sessionDuration);
       await trackRemoteTimeSpent(sessionDuration);
