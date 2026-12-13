@@ -92,6 +92,34 @@ function isRenameEcho(change: WatchedChange, uri: vscode.Uri): boolean {
   return false;
 }
 
+/** How close two identical watcher events are to report one change */
+const REPEAT_WINDOW_MS = 500;
+
+// Last watcher event of each path, oldest first
+const recentChanges = new Map<string, { change: WatchedChange; at: number }>();
+
+/**
+ * Whether the watcher already reported this change. VS Code 1.144 delivers
+ * the creation or deletion of a workspace root entry twice.
+ *
+ * @param {WatchedChange} change - What the watcher reported
+ * @param {vscode.Uri} uri - The reported resource
+ * @returns {boolean} True if the event repeats the previous one of this path
+ */
+function isRepeatedChange(change: WatchedChange, uri: vscode.Uri): boolean {
+  const now = Date.now();
+  for (const [path, { at }] of recentChanges) {
+    if (now - at <= REPEAT_WINDOW_MS) {
+      break;
+    }
+    recentChanges.delete(path);
+  }
+  const last = recentChanges.get(uri.fsPath);
+  recentChanges.delete(uri.fsPath);
+  recentChanges.set(uri.fsPath, { change, at: now });
+  return last?.change === change && now - last.at <= REPEAT_WINDOW_MS;
+}
+
 /**
  * File related events listeners functions and handlers
  *
@@ -181,9 +209,15 @@ export namespace fileListeners {
    *
    * @param {vscode.Uri} uri - Uri of the created file
    * @returns {Promise<void>}
+   *
+   * @see _proofs/Proofs/Listeners/Files/Repeats.lean
    */
   export async function handleCreateEvent(uri: vscode.Uri): Promise<void> {
-    if (isRenameEcho("create", uri) || shouldIgnoreUri(uri)) {
+    if (
+      shouldIgnoreUri(uri) ||
+      isRepeatedChange("create", uri) ||
+      isRenameEcho("create", uri)
+    ) {
       return;
     }
 
@@ -220,7 +254,11 @@ export namespace fileListeners {
    * @returns {Promise<void>}
    */
   export async function handleDeleteEvent(uri: vscode.Uri): Promise<void> {
-    if (isRenameEcho("delete", uri) || shouldIgnoreUri(uri)) {
+    if (
+      shouldIgnoreUri(uri) ||
+      isRepeatedChange("delete", uri) ||
+      isRenameEcho("delete", uri)
+    ) {
       return;
     }
 

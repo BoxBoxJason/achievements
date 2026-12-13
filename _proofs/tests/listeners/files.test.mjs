@@ -37,3 +37,15 @@ test("Files.other_events_counted: the old path is usable again", async () => {
   assert.equal(await a.value("resourceDeletedCount"), 2);
   await a.close();
 });
+
+test("Files.repeat_not_counted: a creation delivered twice counts once", async () => {
+  const a = await listeners();
+  await a.on.handleCreateEvent(uri("c"));
+  await a.on.handleCreateEvent(uri("c"));
+  await a.on.handleDeleteEvent(uri("c"));
+  await a.on.handleDeleteEvent(uri("c"));
+  await a.on.handleCreateEvent(uri("c"));
+  assert.equal(await a.value("filesCreatedCount"), 2);
+  assert.equal(await a.value("resourceDeletedCount"), 1);
+  await a.close();
+});
