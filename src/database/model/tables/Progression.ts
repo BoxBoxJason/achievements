@@ -1,12 +1,19 @@
 /**
  * Progression database model, represents each achievement criteria value
  *
+ * Progressions are counted on nearly every editor event (each line typed,
+ * each tab switch...), so they are kept in memory: an update is a map
+ * write, and only the progressions changed since the last save are written
+ * to the database, right before it is exported to disk (see flush()).
+ *
  * @class Progression
  * @author: BoxBoxJason
  */
 
 import { db_model } from "../model";
-import { SqlValue } from "sql.js";
+import { Database } from "sql.js";
+import { catalog, CatalogAchievement } from "../catalog";
+import { castInteger, castReal, compareValues } from "../../../utils/sqlite";
 
 // ==================== TYPES ====================
 
@@ -32,6 +39,15 @@ export interface ProgressionSelectRequestFilters {
   type?: string;
 }
 
+// ==================== MODULE VARIABLES ====================
+
+// Every progression, by name, in id order. Values are kept as the text the
+// database stores (the value column is TEXT).
+let store = new Map<string, ProgressionRow>();
+let storeById = new Map<number, ProgressionRow>();
+// Progressions changed in memory and not written to the database yet
+let dirty = new Set<ProgressionRow>();
+
 /**
  * Represents a progression value for an achievement.
  *
@@ -40,11 +56,13 @@ export interface ProgressionSelectRequestFilters {
  * @property {string} name - The name of the progression.
  * @property {number} value - The value of the progression.
  * @method fromRow - Creates an instance of Progression from a database row.
- * @method fromDB - Retrieves all progressions from the database.
+ * @method fromDB - Retrieves all progressions.
  * @method toRow - Inserts an instance of Progression into the database.
  * @method toDB - Inserts multiple instances of Progression into the database.
  * @method updateValue - Updates the value of the progression.
  * @method addValue - Adds a value to the progression.
+ * @method load - Loads the progressions from the database into memory.
+ * @method flush - Writes the progressions changed in memory to the database.
  * @default Progression
  */
 class Progression {
@@ -59,9 +77,91 @@ class Progression {
       "type" = excluded."type"`;
 
   constructor(data: ProgressionDict) {
+    this.id = data.id;
     this.name = data.name;
-    this.value = data.value || 0;
+    this.value = data.value ?? 0;
     this.type = data.type || "number";
+  }
+
+  // ==================== MEMORY ====================
+
+  /**
+   * Loads every progression from the database into memory, replacing what
+   * was there. Called on activation, and after the progressions table was
+   * written with SQL (seeding, inserts).
+   *
+   * @memberof Progression
+   * @method load
+   * @static
+   *
+   * @param {Database} db - The database
+   */
+  static load(db: Database): void {
+    store = new Map();
+    storeById = new Map();
+    dirty = new Set();
+    let rows: { id: number; name: string; value: unknown; type: string }[];
+    try {
+      rows = db_model.getAll(
+        db,
+        'SELECT id, name, value, "type" FROM progressions ORDER BY id',
+      );
+    } catch {
+      // A read-only window can open a database without any table yet
+      return;
+    }
+    for (const row of rows) {
+      const progression: ProgressionRow = {
+        id: Number(row.id),
+        name: row.name,
+        value: String(row.value),
+        type: row.type,
+      };
+      store.set(progression.name, progression);
+      storeById.set(progression.id, progression);
+    }
+  }
+
+  /**
+   * Writes the progressions changed in memory to the database. Called right
+   * before the database is exported, and before SQL writes to the table.
+   *
+   * @memberof Progression
+   * @method flush
+   * @static
+   *
+   * @param {Database} db - The database
+   */
+  static flush(db: Database): void {
+    if (dirty.size === 0) {
+      return;
+    }
+    const statement = db.prepare("UPDATE progressions SET value = ? WHERE id = ?");
+    db.run("BEGIN TRANSACTION");
+    try {
+      try {
+        for (const progression of dirty) {
+          statement.run([progression.value, progression.id]);
+        }
+      } finally {
+        statement.free();
+      }
+      db.run("COMMIT");
+      dirty = new Set();
+    } catch (error) {
+      db.run("ROLLBACK");
+      throw error;
+    }
+  }
+
+  /**
+   * Forget every progression held in memory. Used for testing.
+   * @internal
+   */
+  static _resetState(): void {
+    store = new Map();
+    storeById = new Map();
+    dirty = new Set();
   }
 
   // ==================== FROM methods ====================
@@ -93,7 +193,7 @@ class Progression {
         value = new Date(row.value);
         break;
       case "boolean":
-        value = Boolean(row.value);
+        value = row.value === "1" || row.value === "true";
         break;
     }
     return new Progression({
@@ -105,7 +205,7 @@ class Progression {
   }
 
   /**
-   * Retrieves all progressions from the database.
+   * Retrieves all progressions.
    *
    * @memberof Progression
    * @method fromDB
@@ -114,13 +214,28 @@ class Progression {
    * @returns {Promise<Progression[]>} - An array of all progressions.
    */
   static async fromDB(): Promise<Progression[]> {
-    const db = await db_model.getDB();
-    const query = "SELECT * FROM progressions";
-    const rows = db_model.getAll<ProgressionRow>(db, query);
-    return rows.map((row) => Progression.fromRow(row));
+    return Progression.getProgressions({});
   }
 
   // ==================== TO methods ====================
+
+  /**
+   * Converts a progression value to what the database stores
+   *
+   * @param {string | number | Date | boolean} value - The value
+   * @returns {number | string} - The stored value
+   */
+  private static toStoredValue(
+    value: string | number | Date | boolean,
+  ): number | string {
+    if (value instanceof Date) {
+      return value.toISOString();
+    }
+    if (typeof value === "boolean") {
+      return value ? 1 : 0;
+    }
+    return value;
+  }
 
   /**
    * Inserts an instance of Progression into the database.
@@ -132,31 +247,21 @@ class Progression {
    */
   async toRow(): Promise<void> {
     const db = await db_model.getDB();
+    Progression.flush(db);
 
     const statement = db.prepare(Progression.INSERT_QUERY);
-    let value: number | string | null;
-    if (this.value instanceof Date) {
-      value = this.value.toISOString();
-    } else if (typeof this.value === "boolean") {
-      value = this.value ? 1 : 0;
-    } else {
-      value = this.value;
-    }
     try {
-      statement.run([this.name, value, this.type]);
+      statement.run([
+        this.name,
+        Progression.toStoredValue(this.value),
+        this.type,
+      ]);
     } finally {
       statement.free();
     }
     db_model.scheduleSave();
-
-    // Change the id of the instance to the id of the row if it was inserted
-    const idRow = db_model.get<{ id: number }>(
-      db,
-      "SELECT last_insert_rowid() as id",
-    );
-    if (idRow?.id) {
-      this.id = Number(idRow.id);
-    }
+    Progression.load(db);
+    this.id = store.get(this.name)?.id;
   }
 
   /**
@@ -171,20 +276,17 @@ class Progression {
    */
   static async toDB(progressions: Progression[]): Promise<void> {
     const db = await db_model.getDB();
+    Progression.flush(db);
     const statement = db.prepare(Progression.INSERT_QUERY);
     db.run("BEGIN TRANSACTION");
     try {
       try {
         for (const progression of progressions) {
-          let value: number | string | null;
-          if (progression.value instanceof Date) {
-            value = progression.value.toISOString();
-          } else if (typeof progression.value === "boolean") {
-            value = progression.value ? 1 : 0;
-          } else {
-            value = progression.value;
-          }
-          statement.run([progression.name, value, progression.type]);
+          statement.run([
+            progression.name,
+            Progression.toStoredValue(progression.value),
+            progression.type,
+          ]);
         }
       } finally {
         statement.free();
@@ -195,66 +297,19 @@ class Progression {
       db.run("ROLLBACK");
       throw error;
     }
+    Progression.load(db);
   }
 
   // ==================== UPDATE ====================
 
   /**
-   * Builds the query that marks as achieved the achievements whose criteria
-   * are all met, among those depending on the given progressions.
-   *
-   * The unary `+` on `ia.achieved` excludes idx_achievements_achieved from
-   * index selection, so the query is driven by
-   * idx_achievement_criterias_progression_id.
-   *
-   * @memberof Progression
-   * @method achieveCompletedAchievementsQuery
-   * @static
-   *
-   * @param {number} progressionCount - The number of progression ids bound
-   * @returns {string} - The query, binding the progression ids then the achievedAt timestamp
-   */
-  static achieveCompletedAchievementsQuery(progressionCount: number): string {
-    return `
-      -- Validate and mark achievements related to specific progressions as completed
-      WITH valid_achievements AS (
-        SELECT DISTINCT ia.id AS achievement_id
-        FROM achievement_criterias uc
-        JOIN achievements ia ON ia.id = uc.achievement_id
-        WHERE uc.progression_id IN (${Array.from(
-          { length: progressionCount },
-          () => "?",
-        ).join(", ")}) -- Only consider updated progressions
-          AND +ia.achieved = FALSE
-          -- Every criterion of the achievement, on any progression, is met
-          AND NOT EXISTS (
-            SELECT 1
-            FROM achievement_criterias ac
-            LEFT JOIN progressions p ON ac.progression_id = p.id
-            WHERE ac.achievement_id = ia.id
-              AND COALESCE(
-                CASE ac.comparison_operator
-                  WHEN '=' THEN p.value = ac.required_value
-                  WHEN '<' THEN CAST(p.value AS REAL) < CAST(ac.required_value AS REAL)
-                  WHEN '>' THEN CAST(p.value AS REAL) > CAST(ac.required_value AS REAL)
-                  WHEN '<=' THEN CAST(p.value AS REAL) <= CAST(ac.required_value AS REAL)
-                  WHEN '>=' THEN CAST(p.value AS REAL) >= CAST(ac.required_value AS REAL)
-                  ELSE 0
-                END,
-                0
-              ) = 0
-          )
-      )
-      UPDATE achievements
-      SET achieved = TRUE, achievedAt = ?
-      WHERE id IN (SELECT achievement_id FROM valid_achievements)
-      RETURNING id, title, achievedAt, exp;
-    `;
-  }
-
-  /**
    * Achieves achievements related to specific progressions if their criteria are met.
    * Returns an array of newly achieved achievements.
+   *
+   * Each progression only has a handful of dependent achievements, sorted by
+   * required value: the check stops at the first one out of reach.
+   * Achievements are unlocked synchronously, so concurrent calls never
+   * return the same achievement twice.
    *
    * @memberof Progression
    * @method achieveCompletedAchievements
@@ -269,25 +324,117 @@ class Progression {
     if (progressionIds.length === 0) {
       return []; // No progressions to process
     }
-
     const db = await db_model.getDB();
 
-    // Pass the progressionIds and the achievedAt timestamp (ISO-8601, to
-    // match the format used by the JS-side updateAchieved path) as
-    // parameters to the query, in the order their placeholders appear.
+    const completed = new Map<number, CatalogAchievement>();
+    for (const progressionId of progressionIds) {
+      const progression = storeById.get(progressionId);
+      if (!progression) {
+        continue;
+      }
+      for (const entry of catalog.getDependents(progression.name)) {
+        if (completed.has(entry.id) || catalog.isAchieved(entry)) {
+          continue;
+        }
+        if (Progression.criteriaMet(entry)) {
+          completed.set(entry.id, entry);
+        } else if (entry.criteria.length === 1) {
+          // The next ones require even more of this progression
+          break;
+        }
+      }
+    }
+
+    // ISO-8601, to match the format used by Achievement.updateAchieved
     const achievedAt = new Date().toISOString();
-    const rows = db_model.getAll(
-      db,
-      Progression.achieveCompletedAchievementsQuery(progressionIds.length),
-      [...progressionIds, achievedAt],
-    ) as {
-      id: number;
-      title: string;
-      achievedAt: string;
-      exp: number;
-    }[];
-    db_model.scheduleSave();
+    const rows: { id: number; title: string; achievedAt: string; exp: number }[] =
+      [];
+    for (const entry of [...completed.values()].sort((a, b) => a.id - b.id)) {
+      catalog.unlock(db, entry, achievedAt);
+      rows.push({
+        id: entry.id,
+        title: entry.title,
+        achievedAt,
+        exp: entry.exp,
+      });
+    }
     return rows;
+  }
+
+  /**
+   * Whether every criterion of an achievement is met. Criteria are "at
+   * least" requirements, compared as real numbers. A progression that does
+   * not exist never meets a criterion.
+   *
+   * @param {CatalogAchievement} entry - The achievement
+   * @returns {boolean} - Whether it is completed
+   */
+  private static criteriaMet(entry: CatalogAchievement): boolean {
+    return entry.criteria.every((criterion) => {
+      const progression = store.get(criterion.progression);
+      return (
+        progression !== undefined &&
+        castReal(progression.value) >= criterion.required
+      );
+    });
+  }
+
+  /**
+   * Selects the progressions an update applies to
+   *
+   * @param {ProgressionSelectRequestFilters} filters - The filters (name, or else type)
+   * @returns {ProgressionRow[]} - The progressions
+   */
+  private static selectForUpdate(
+    filters: ProgressionSelectRequestFilters,
+  ): ProgressionRow[] {
+    if (filters.name) {
+      const progression = store.get(filters.name);
+      return progression ? [progression] : [];
+    }
+    if (filters.type) {
+      return [...store.values()].filter((p) => p.type === filters.type);
+    }
+    throw new Error("No filters provided");
+  }
+
+  /**
+   * Computes a progression value increased by an amount. An integer type
+   * truncates the stored value first.
+   *
+   * @param {Database} db - The database, for date arithmetic
+   * @param {ProgressionRow} progression - The progression
+   * @param {number | string} increase - The amount (a DATETIME modifier for dates)
+   * @returns {string} - The new stored value
+   */
+  private static increased(
+    db: Database,
+    progression: ProgressionRow,
+    increase: number | string,
+  ): string {
+    const amount =
+      typeof increase === "number" ? increase : castReal(String(increase));
+    switch (progression.type) {
+      case "number":
+      case "integer":
+        return String(castInteger(progression.value) + amount);
+      case "float":
+        return String(castReal(progression.value) + amount);
+      case "date":
+      case "datetime": {
+        const result = db.exec("SELECT DATETIME(?, ?)", [
+          progression.value,
+          String(increase),
+        ])[0]?.values[0]?.[0];
+        if (result === null || result === undefined) {
+          throw new Error("NOT NULL constraint failed: progressions.value");
+        }
+        return String(result);
+      }
+      default:
+        // Other types cannot be increased
+        throw new Error("NOT NULL constraint failed: progressions.value");
+    }
   }
 
   /**
@@ -303,34 +450,18 @@ class Progression {
     filters: ProgressionSelectRequestFilters,
     value: number | string = 1,
   ): Promise<{ id: number }[]> {
-    const ADD_VALUE_QUERY = `
-      UPDATE progressions
-      SET value =
-        CASE
-          WHEN value IS NULL THEN ?
-          WHEN "type" = 'number' THEN CAST(value AS INTEGER) + ?
-          WHEN "type" = 'integer' THEN CAST(value AS INTEGER) + ?
-          WHEN "type" = 'float' THEN CAST(value AS FLOAT) + ?
-          WHEN "type" = 'date' THEN DATETIME(value, ?)
-          WHEN "type" = 'datetime' THEN DATETIME(value, ?)
-          ELSE NULL
-        END
-      WHERE SELECTOR_PLACEHOLDER
-      RETURNING id;
-      `;
-
     const db = await db_model.getDB();
-    const [selectorColumn, selectorValue] = parseUpdateFilters(filters);
-
-    const rows = db_model.getAll(
-      db,
-      ADD_VALUE_QUERY.replace("SELECTOR_PLACEHOLDER", selectorColumn),
-      [value, value, value, value, value, value, selectorValue],
-    ) as {
-      id: number;
-    }[];
+    const progressions = Progression.selectForUpdate(filters);
+    // Computed before any is changed: one failure updates none
+    const values = progressions.map((progression) =>
+      Progression.increased(db, progression, value),
+    );
+    progressions.forEach((progression, index) => {
+      progression.value = values[index];
+      dirty.add(progression);
+    });
     db_model.scheduleSave();
-    return rows;
+    return progressions.map((progression) => ({ id: progression.id }));
   }
 
   /**
@@ -342,46 +473,32 @@ class Progression {
    *
    * @param {ProgressionSelectRequestFilters} filters - The filters to apply to the query.
    * @param {string} value - The new value of the progression.
-   * @returns {Promise<AchievementRow[]>} - An array of newly achieved achievements.
+   * @param {boolean} maximize - Only update the progressions whose value is lower
+   * @returns {Promise<{ id: number }[]>} - The updated progressions
    */
   static async updateValue(
     filters: ProgressionSelectRequestFilters,
     value: string,
     maximize = false,
   ): Promise<{ id: number }[]> {
-    const UPDATE_VALUE_QUERY = maximize
-      ? `
-      UPDATE progressions
-      SET value = ?
-      WHERE SELECTOR_PLACEHOLDER AND value < ?
-      RETURNING id;
-      `
-      : `
-      UPDATE progressions
-      SET value = ?
-      WHERE SELECTOR_PLACEHOLDER
-      RETURNING id;
-      `;
-    const [selectorColumn, selectorValue] = parseUpdateFilters(filters);
-    const query = UPDATE_VALUE_QUERY.replace(
-      "SELECTOR_PLACEHOLDER",
-      selectorColumn,
+    await db_model.getDB();
+    // maximize compares the stored text with the new text
+    const progressions = Progression.selectForUpdate(filters).filter(
+      (progression) =>
+        !maximize || compareValues(progression.value, value) < 0,
     );
-
-    const db = await db_model.getDB();
-    const rows = db_model.getAll(
-      db,
-      query,
-      maximize ? [value, selectorValue, value] : [value, selectorValue],
-    ) as { id: number }[];
+    for (const progression of progressions) {
+      progression.value = value;
+      dirty.add(progression);
+    }
     db_model.scheduleSave();
-    return rows;
+    return progressions.map((progression) => ({ id: progression.id }));
   }
 
   // ==================== GET ====================
 
   /**
-   * Retrieves progressions from the database with the given filters.
+   * Retrieves progressions with the given filters.
    *
    * @memberof Progression
    * @method getProgressionsRawFormat
@@ -393,40 +510,21 @@ class Progression {
   static async getProgressionsRawFormat(
     filters: ProgressionSelectRequestFilters,
   ): Promise<ProgressionRow[]> {
-    const db = await db_model.getDB();
-    let query = "SELECT * FROM progressions";
-    const where: string[] = [];
-    const values: SqlValue[] = [];
-
+    await db_model.getDB();
+    let rows = [...store.values()];
     if (filters.name) {
-      where.push("name = ?");
-      values.push(filters.name);
+      rows = rows.filter((row) => row.name === filters.name);
     }
-
     if (filters.type) {
-      where.push("type = ?");
-      values.push(filters.type);
+      rows = rows.filter((row) => row.type === filters.type);
     }
-
-    if (where.length > 0) {
-      query += ` WHERE ${where.join(" AND ")}`;
-    }
-
-    if (filters.limit) {
-      query += " LIMIT ?";
-      values.push(filters.limit);
-    }
-
-    if (filters.offset) {
-      query += " OFFSET ?";
-      values.push(filters.offset);
-    }
-
-    return db_model.getAll<ProgressionRow>(db, query, values);
+    const start = filters.offset || 0;
+    const end = filters.limit ? start + filters.limit : undefined;
+    return rows.slice(start, end).map((row) => ({ ...row }));
   }
 
   /**
-   * Retrieves progressions from the database with the given filters.
+   * Retrieves progressions with the given filters.
    *
    * @memberof Progression
    * @method getProgressions
@@ -441,23 +539,6 @@ class Progression {
     const rows = await Progression.getProgressionsRawFormat(filters);
     return rows.map((row) => Progression.fromRow(row));
   }
-}
-
-function parseUpdateFilters(
-  filters: ProgressionSelectRequestFilters,
-): [string, string] {
-  let selectorValue: string;
-  let selectorColumn: string;
-  if (filters.name) {
-    selectorColumn = " name = ?";
-    selectorValue = filters.name;
-  } else if (filters.type) {
-    selectorColumn = " type = ?";
-    selectorValue = filters.type;
-  } else {
-    throw new Error("No filters provided");
-  }
-  return [selectorColumn, selectorValue];
 }
 
 export default Progression;

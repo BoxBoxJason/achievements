@@ -55,6 +55,9 @@ export const SEED_FINGERPRINT_KEY = "seed_fingerprint";
  * catalog tables. Updates of achieved, achievedAt and progression values do
  * not fire them.
  *
+ * The fingerprint is read by other versions of the extension sharing the
+ * database, not by this one.
+ *
  * @returns {{ [name: string]: string }} - CREATE TRIGGER statements, by name
  */
 function catalogWriteTriggers(): { [name: string]: string } {

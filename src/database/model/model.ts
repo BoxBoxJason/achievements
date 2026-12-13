@@ -14,6 +14,8 @@ import initSqlJs, { Database, SqlJsStatic, SqlValue } from "sql.js";
 import { applyMigration } from "./migrations";
 import { db_init } from "./init/init";
 import { db_lock } from "../lock";
+import Progression from "./tables/Progression";
+import { catalog } from "./catalog";
 
 // ================== MODULE VARIABLES ==================
 // Path to the database file
@@ -256,6 +258,8 @@ export namespace db_model {
       .randomBytes(6)
       .toString("hex")}${TEMP_SUFFIX}`;
     try {
+      // Progressions are counted in memory: write the changed ones first
+      Progression.flush(DB);
       const buffer = Buffer.from(DB.export());
       const handle = await fs.promises.open(tempPath, "wx");
       try {
@@ -414,6 +418,9 @@ export namespace db_model {
           await applyMigration(DB, -1);
           await db_init.activate();
         }
+        // Progressions and unlocked achievements are served from memory
+        Progression.load(DB);
+        catalog.load(DB);
       }
       succeeded = true;
     } catch (err) {
@@ -477,6 +484,8 @@ export namespace db_model {
     isInitializing = false;
     DB = null;
     SQL = null;
+    Progression._resetState();
+    catalog._resetState();
     saveChain = Promise.resolve();
     if (saveTimer) {
       clearTimeout(saveTimer);
