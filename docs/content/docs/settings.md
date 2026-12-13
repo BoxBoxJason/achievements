@@ -13,6 +13,7 @@ Open **File > Preferences > Settings** and search for "Achievements", or run **A
 | `achievements.enabled` | boolean | `true` | Enable or disable the Achievements extension. |
 | `achievements.logLevel` | string | `INFO` | Set the log level for the extension. One of `DEBUG`, `INFO`, `WARN`, `ERROR`, `FATAL`. |
 | `achievements.notifications` | boolean | `true` | Enable or disable Achievements extension notifications. |
+| `achievements.celebrationStyle` | string | `mascot` | How unlocked achievements are announced when notifications are enabled. One of `mascot`, `notification`. |
 | `achievements.logDirectory` | string | `""` | Specify the directory for log files. |
 | `achievements.username` | string | `Guest` | Set your username for the Achievements extension. |
 | `achievements.listeners.debug` | boolean | `true` | Enable or disable debug events listeners for the Achievements extension. |

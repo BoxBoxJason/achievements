@@ -9,6 +9,7 @@ import { ProgressionController } from "./database/controller/progressions";
 import { config } from "./config/config";
 import { AchievementsWebview } from "./views/management";
 import { registerAchievementsStatusBar } from "./views/statusbar";
+import * as celebration from "./views/celebration";
 import { fileListeners, watchIgnoreSettings } from "./listeners/files";
 import { gitListeners } from "./listeners/git";
 import { timeListeners } from "./listeners/time";
@@ -69,6 +70,7 @@ export async function activate(context: vscode.ExtensionContext) {
   // ==================== CONFIG ====================
   config.activate(context);
   const configuration = config.getConfig();
+  celebration.activate(context);
 
   // ==================== COMMANDS ====================
   // Registered before any asynchronous work: a command registered later would

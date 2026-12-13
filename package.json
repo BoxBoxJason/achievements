@@ -139,6 +139,19 @@
             "default": true,
             "description": "Enable or disable Achievements extension notifications."
           },
+          "achievements.celebrationStyle": {
+            "type": "string",
+            "default": "mascot",
+            "enum": [
+              "mascot",
+              "notification"
+            ],
+            "enumDescriptions": [
+              "An animated mascot card pops up next to the cursor, falling back to a notification when no editor is focused.",
+              "A notification in the bottom-right corner."
+            ],
+            "description": "How unlocked achievements are announced when notifications are enabled."
+          },
           "achievements.logDirectory": {
             "type": "string",
             "default": "",
