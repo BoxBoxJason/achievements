@@ -181,7 +181,7 @@ function languageIconsSection(languages: LanguageIcons): string {
 
 function achievementsPage(): string {
   // Same categories, in the same order, as the database initialization (src/database/model/init/init.ts).
-  const categories: [string, Record<string, unknown>][] = [
+  const categories: [string, StackingAchievementTemplate[]][] = [
     ["Productivity", StackingTemplates.productivity],
     ["Git", StackingTemplates.git],
     ["VS Code", StackingTemplates.vscode],
@@ -190,21 +190,9 @@ function achievementsPage(): string {
   const languages: LanguageIcons = new Map();
   const sections: string[] = [];
 
-  for (const [name, namespace] of categories) {
-    const rows: string[] = [];
-    for (const factory of Object.values(namespace)) {
-      if (typeof factory !== "function") {
-        continue;
-      }
-      const result = (factory as () => StackingAchievementTemplate | StackingAchievementTemplate[])();
-      const templates = Array.isArray(result) ? result : [result];
-      // Per-language variants only differ by their language: keep one row for all of them.
-      const unique = new Map<string, string>();
-      for (const row of achievementRows(templates, languages)) {
-        unique.set(row, row);
-      }
-      rows.push(...unique.values());
-    }
+  for (const [name, templates] of categories) {
+    // Per-language variants only differ by their language: keep one row for all of them.
+    const rows = [...new Set(achievementRows(templates, languages))];
     sections.push(
       `## ${name}\n\n| Icon | Achievement | Group | Requirement | Required N |\n| ---- | ----------- | ----- | ----------- | ---------- |\n${rows.join("\n")}`,
     );

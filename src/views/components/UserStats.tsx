@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { queries, webview } from '../viewconst';
+import { constants } from '../../constants';
+import { webview } from '../viewconst';
 import { PostMessage } from '../icons';
 
 const UserStats: React.FC = () => {
@@ -8,11 +9,11 @@ const UserStats: React.FC = () => {
   const [totalExp, setTotalExp] = useState(0);
   const [achievedCount, setAchievedCount] = useState(0);
   const [timeSpent, setTimeSpent] = useState<Record<string, number>>({
-    [queries.criteria.DAILY_TIME_SPENT]: 0,
-    [queries.criteria.TWO_WEEKS_TIME_SPENT]: 0,
-    [queries.criteria.MONTHLY_TIME_SPENT]: 0,
-    [queries.criteria.YEARLY_TIME_SPENT]: 0,
-    [queries.criteria.TOTAL_TIME_SPENT]: 0,
+    [constants.criteria.DAILY_TIME_SPENT]: 0,
+    [constants.criteria.TWO_WEEKS_TIME_SPENT]: 0,
+    [constants.criteria.MONTHLY_TIME_SPENT]: 0,
+    [constants.criteria.YEARLY_TIME_SPENT]: 0,
+    [constants.criteria.TOTAL_TIME_SPENT]: 0,
   });
 
   useEffect(() => {
@@ -75,10 +76,10 @@ const UserStats: React.FC = () => {
       </div>
       <div className="profile-stats flex gap-2.5 justify-between items-center">
         <ProfileBox value={totalExp.toString()} label="XP" />
-        <ProfileBox value={`${((timeSpent[queries.criteria.TWO_WEEKS_TIME_SPENT] || 0) / 3600).toFixed(1)}h`} label="Past 2 weeks" />
-        <ProfileBox value={`${((timeSpent[queries.criteria.MONTHLY_TIME_SPENT] || 0) / 3600).toFixed(1)}h`} label="This Month" />
-        <ProfileBox value={`${((timeSpent[queries.criteria.YEARLY_TIME_SPENT] || 0) / 3600).toFixed(1)}h`} label="This Year" />
-        <ProfileBox value={`${((timeSpent[queries.criteria.TOTAL_TIME_SPENT] || 0) / 3600).toFixed(1)}h`} label="Total" />
+        <ProfileBox value={`${((timeSpent[constants.criteria.TWO_WEEKS_TIME_SPENT] || 0) / 3600).toFixed(1)}h`} label="Past 2 weeks" />
+        <ProfileBox value={`${((timeSpent[constants.criteria.MONTHLY_TIME_SPENT] || 0) / 3600).toFixed(1)}h`} label="This Month" />
+        <ProfileBox value={`${((timeSpent[constants.criteria.YEARLY_TIME_SPENT] || 0) / 3600).toFixed(1)}h`} label="This Year" />
+        <ProfileBox value={`${((timeSpent[constants.criteria.TOTAL_TIME_SPENT] || 0) / 3600).toFixed(1)}h`} label="Total" />
       </div>
     </div>
   );

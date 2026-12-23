@@ -84,36 +84,11 @@ export namespace catalog {
     StackingAchievementTemplate,
     number,
   ][] {
-    const templates: [StackingAchievementTemplate, number][] = [];
-    const namespaces = [
-      StackingTemplates.productivity,
-      StackingTemplates.git,
-      StackingTemplates.vscode,
-      StackingTemplates.files,
-    ];
-    for (const namespace of namespaces) {
-      for (const func of Object.values(namespace)) {
-        if (typeof func !== "function") {
-          continue;
-        }
-        const achievements = (
-          func as () => StackingAchievementTemplate | StackingAchievementTemplate[]
-        )();
-        if (Array.isArray(achievements)) {
-          for (const achievement of achievements) {
-            templates.push([achievement, 1]);
-          }
-        } else if (
-          namespace === StackingTemplates.productivity &&
-          achievements.group === "time spent"
-        ) {
-          templates.push([achievements, 3600]);
-        } else {
-          templates.push([achievements, 1]);
-        }
-      }
-    }
-    return templates;
+    const { productivity, git, vscode, files } = StackingTemplates;
+    return [...productivity, ...git, ...vscode, ...files].map((template) => [
+      template,
+      template.group === "time spent" ? 3600 : 1,
+    ]);
   }
 
   /**

@@ -1,6 +1,7 @@
 import * as assert from "node:assert";
 import UserStats from "../../views/components/UserStats";
-import { queries, webview } from "../../views/viewconst";
+import { constants } from "../../constants";
+import { webview } from "../../views/viewconst";
 import {
   WebviewDom,
   Rendered,
@@ -19,7 +20,7 @@ function profile(achievedCount: number) {
     totalAchievements: 10,
     totalExp: 1234,
     achievedCount,
-    timeSpent: { [queries.criteria.TOTAL_TIME_SPENT]: 7200 },
+    timeSpent: { [constants.criteria.TOTAL_TIME_SPENT]: 7200 },
   };
 }
 
