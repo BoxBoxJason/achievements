@@ -1,18 +1,9 @@
-/**
- * Formatting helpers shared by the webview components
- *
- * @module format
- * @author BoxBoxJason
- */
+/** Formatting helpers of the webview. */
 
 /**
- * Formats an achievement unlock date for display
+ * Formats an unlock date as "YYYY-MM-DD @HH:MM:SS".
  *
- * Accepts both ISO-8601 ("YYYY-MM-DDTHH:MM:SS.sssZ") and SQLite's
- * CURRENT_TIMESTAMP ("YYYY-MM-DD HH:MM:SS") formats.
- *
- * @param {string | Date} dateValue - The date to format
- * @returns {string} - "YYYY-MM-DD @HH:MM:SS"
+ * @param dateValue - A date, ISO-8601 or SQLite CURRENT_TIMESTAMP text
  */
 export function formatUnlockDate(dateValue: string | Date): string {
   const dateString =

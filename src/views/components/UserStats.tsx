@@ -41,8 +41,6 @@ const UserStats: React.FC = () => {
 
     window.addEventListener('message', handleMessage);
 
-    // Once per mount: without the empty dependency list, every reply
-    // re-rendered the component, which requested the profile again
     window.vscode.postMessage(
       JSON.stringify({
         command: webview.commands.RETRIEVE_PROFILE,

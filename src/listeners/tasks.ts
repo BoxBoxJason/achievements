@@ -1,9 +1,4 @@
-/**
- * Tasks events listeners for achievements extension
- *
- * @namespace taskListeners
- * @author BoxBoxJason
- */
+/** Task listeners. */
 
 import * as vscode from "vscode";
 import { ProgressionController } from "../database/controller/progressions";
@@ -11,18 +6,9 @@ import { constants } from "../constants";
 import { config } from "../config/config";
 import logger from "../utils/logger";
 
-/**
- * Tasks related events listeners functions and handlers
- *
- * @namespace taskListeners
- * @function activate - Create tasks related events listeners
- */
 export namespace taskListeners {
   /**
-   * Create tasks related events listeners
-   *
-   * @param {vscode.ExtensionContext} context - Extension context
-   * @returns {void}
+   * Registers the listeners.
    *
    * @see _proofs/Proofs/Listeners/Tasks/Outcomes.lean
    */
@@ -40,7 +26,7 @@ export namespace taskListeners {
               constants.criteria.SUCCESSFUL_TERMINAL_TASKS
             );
           } else if (event.exitCode !== undefined) {
-            // undefined: shell integration could not tell
+            // undefined: exit code unknown
             await ProgressionController.increaseProgression(
               constants.criteria.FAILED_TERMINAL_TASKS
             );

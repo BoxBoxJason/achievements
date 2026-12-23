@@ -1,14 +1,4 @@
-/**
- * Database init module
- *
- * @namespace db_init
- * @description This module initializes the database with the default progressions
- * @see catalog
- * @see Progression
- * @see constants
- * @see logger
- * @author BoxBoxJason
- */
+/** Database content created and cleaned on startup. */
 
 import Progression from "../tables/Progression";
 import { catalog } from "../catalog";
@@ -16,41 +6,17 @@ import { constants } from "../../../constants";
 import logger from "../../../utils/logger";
 import { db_model } from "../model";
 
-/**
- * Database init module functions
- *
- * @namespace db_init
- *
- * @function activate - Initializes the database with the default progressions and drops the stored catalog
- * @function removeObsoleteAchievements - Deletes the achievements that cannot be tracked anymore
- * @function buildDefaultProgressions - Lists the default progressions
- * @function syncDefaultProgressions - Creates the missing default progressions
- * @function compactCatalog - Deletes the catalog rows an older version stored
- */
 export namespace db_init {
   /**
-   * Progressions no listener can track anymore. They are deleted on every
-   * startup along with the achievements based on them: a database shared
-   * with an older version of the extension (devcontainers) gets them back
-   * each time that version starts.
-   *
-   * @memberof db_init
+   * Progressions no listener tracks, deleted on every startup with their
+   * achievements.
    */
   export const OBSOLETE_PROGRESSIONS: readonly string[] = [
-    // "Snippets Master": no stable VS Code API reports snippet insertions
     "codeSnippetsCount",
-    // Never used: the git extension API does not report forced pushes
     "forcedPushesCount",
   ];
 
-  /**
-   * Deletes the obsolete progressions and every achievement based on them.
-   * Foreign keys are not enforced, so dependent rows are deleted explicitly.
-   *
-   * @memberof db_init
-   *
-   * @returns {Promise<void>}
-   */
+  /** Deletes the obsolete progressions and every achievement based on them. */
   export async function removeObsoleteAchievements(): Promise<void> {
     const names = [...OBSOLETE_PROGRESSIONS];
     if (names.length === 0) {
@@ -116,13 +82,9 @@ export namespace db_init {
   }
 
   /**
-   * Creates the default progressions missing from the database, and gives
-   * the existing ones their default type. Only the differing rows are
-   * written: on most startups, none.
+   * Creates the missing default progressions and corrects the type of the others.
    *
-   * @memberof db_init
-   *
-   * @returns {Promise<number>} - The number of progressions written
+   * @returns The number of progressions written
    */
   export async function syncDefaultProgressions(): Promise<number> {
     const db = await db_model.getDB();
@@ -144,13 +106,7 @@ export namespace db_init {
     return outdated.length;
   }
 
-  /**
-   * Lists the default progressions
-   *
-   * @memberof db_init
-   *
-   * @returns {Progression[]} - The default progressions
-   */
+  /** Lists the default progressions. */
   function buildDefaultProgressions(): Progression[] {
     const textual: string[] = [
       constants.criteria.LAST_STREAK_DATE,
@@ -173,19 +129,10 @@ export namespace db_init {
   }
 
   /**
-   * Deletes the achievement catalog rows left in the database: the catalog
-   * is built in memory from the templates (see catalog), the database only
-   * keeps the unlocked achievements.
+   * Deletes the catalog rows other versions store in the database. The unlocked
+   * achievements are kept.
    *
-   * An older version of the extension sharing the database (devcontainers)
-   * writes the whole catalog back on each of its startups. It upserts on
-   * title, so the unlocked rows kept here keep their unlock state for it,
-   * and this runs again on the next startup of this version. Unlocked rows
-   * of achievements no template defines anymore are kept, unused.
-   *
-   * @memberof db_init
-   *
-   * @returns {Promise<boolean>} - Whether anything was deleted
+   * @returns Whether anything was deleted
    */
   export async function compactCatalog(): Promise<boolean> {
     const db = await db_model.getDB();
@@ -206,20 +153,14 @@ export namespace db_init {
       db.run("DELETE FROM achievement_criterias");
       db.run("DELETE FROM achievements WHERE achieved = 0");
     });
-    // Give the freed pages back: the file is rewritten whole on every save
     db.run("VACUUM");
     db_model.scheduleSave();
     return true;
   }
 
   /**
-   * Initializes the database: removes the obsolete progressions, creates
-   * the missing default ones, and drops the stored achievement catalog.
-   * Then (re)loads the progressions and unlocked achievements in memory.
-   *
-   * @memberof db_init
-   *
-   * @returns {Promise<void>}
+   * Cleans and completes the database, then loads the progressions and unlocked
+   * achievements in memory.
    */
   export async function activate(): Promise<void> {
     const db = await db_model.getDB();

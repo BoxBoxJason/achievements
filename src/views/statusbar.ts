@@ -1,9 +1,4 @@
-/**
- * Status bar entry point for the Achievements extension: a persistent
- * star icon that pops up a quick-glance progress menu on click.
- *
- * @author BoxBoxJason
- */
+/** Status bar item and its quick progress menu. */
 
 import * as vscode from "vscode";
 import { AchievementController } from "../database/controller/achievements";
@@ -14,7 +9,6 @@ import logger from "../utils/logger";
 
 export const STATUS_BAR_MENU_COMMAND = "achievements.statusBarMenu";
 
-// ==================== TYPES ====================
 export interface StatusBarData {
   available: boolean;
   unlockedCount: number;
@@ -28,19 +22,14 @@ interface AchievementsMenuItem extends vscode.QuickPickItem {
   action?: "view" | "settings";
 }
 
-// A re-click on the status bar item while the menu is open first fires the
-// QuickPick's blur/hide, then the command itself — so without this window
-// the menu would immediately reopen instead of staying closed.
+/** Time after the menu closes during which a click does not reopen it. */
 const RECLOSE_WINDOW_MS = 200;
 
 /**
- * Formats a ratio (0-1) as a block-character progress bar with a trailing
- * percentage. QuickPick has no graphical progress widget, so this is the
- * text approximation used throughout the menu.
+ * Formats a ratio as a text progress bar followed by a percentage.
  *
- * @param {number} ratio - The completion ratio, between 0 and 1
- * @param {number} width - The number of characters in the bar
- * @returns {string} - The formatted progress bar
+ * @param ratio - The completion ratio, between 0 and 1
+ * @param width - The number of characters in the bar
  */
 export function formatProgressBar(ratio: number, width = 10): string {
   const clamped = Math.min(1, Math.max(0, ratio));
@@ -49,13 +38,7 @@ export function formatProgressBar(ratio: number, width = 10): string {
   return `${bar} ${Math.round(clamped * 100)}%`;
 }
 
-/**
- * Gathers the data displayed in the status bar menu. Never throws: if the
- * database isn't available (extension disabled, read-only lock, etc.) the
- * returned data has `available: false` so the menu can degrade gracefully.
- *
- * @returns {Promise<StatusBarData>} - The status bar menu data
- */
+/** Gathers the data of the menu, `available: false` when the database is not. */
 export async function gatherStatusBarData(): Promise<StatusBarData> {
   try {
     const [
@@ -98,13 +81,7 @@ export async function gatherStatusBarData(): Promise<StatusBarData> {
   }
 }
 
-/**
- * Builds the QuickPick items for the status bar menu from already-gathered
- * data, in display order: actions first, then a progress overview.
- *
- * @param {StatusBarData} data - The status bar menu data
- * @returns {AchievementsMenuItem[]} - The QuickPick items to display
- */
+/** Builds the items of the menu: actions, then progress. */
 export function buildMenuItems(data: StatusBarData): AchievementsMenuItem[] {
   const items: AchievementsMenuItem[] = [
     { label: "$(star-full) View Achievements", action: "view" },
@@ -155,13 +132,7 @@ export function buildMenuItems(data: StatusBarData): AchievementsMenuItem[] {
   return items;
 }
 
-/**
- * Registers the status bar item and the command that toggles its quick
- * menu open/closed.
- *
- * @param {vscode.ExtensionContext} context - The extension context
- * @returns {void}
- */
+/** Registers the status bar item and its command. */
 export function registerAchievementsStatusBar(
   context: vscode.ExtensionContext,
 ): void {

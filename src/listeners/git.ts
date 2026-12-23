@@ -1,9 +1,4 @@
-/**
- * Git events listeners for achievements extension
- *
- * @namespace gitListeners
- * @author BoxBoxJason
- */
+/** Git listeners. */
 
 import * as fs from "node:fs";
 import * as nodePath from "node:path";
@@ -13,12 +8,9 @@ import { ProgressionController } from "../database/controller/progressions";
 import { constants } from "../constants";
 import { config } from "../config/config";
 
-// ==================== GIT EXTENSION API TYPES ====================
 // Subset of the built-in git extension API (extensions/git/src/api/git.d.ts)
-// used by these listeners. Kept local so the extension does not depend on a
-// copy of the full declaration file.
 
-/** Ref types, mirrors the git extension RefType const enum */
+/** Mirrors the RefType enum of the git extension. */
 export const enum GitRefType {
   Head = 0,
   RemoteHead = 1,
@@ -55,72 +47,47 @@ export interface GitAPI {
   readonly onDidPublish: vscode.Event<unknown>;
 }
 
-/** Kind of HEAD update recorded in the reflog that progresses an achievement */
+/** HEAD updates that progress an achievement. */
 export type ReflogAction = "amend" | "commit" | "merge" | "rebase";
 
 /**
- * How a local branch came to be, according to its own reflog: "created" by
- * the user, "checkout" of a remote branch (or a clone/fetch), "renamed" from
- * another branch, or "unknown" when it has no reflog (reflogs disabled).
+ * How a local branch was made according to its reflog: "created" locally,
+ * "checkout" of a remote branch, "renamed", "unknown" without a reflog.
  */
 export type BranchOrigin = "created" | "checkout" | "renamed" | "unknown";
 
-/** Counts of tracked HEAD reflog actions */
+/** Number of HEAD updates by action. */
 export type ReflogCounts = Record<ReflogAction, number>;
 
-/** Location of a repository's git directories */
+/** Git directories of a repository. */
 export interface GitDirectories {
-  /** Per-worktree git directory (holds HEAD and its reflog) */
+  /** Directory of the worktree: HEAD and its reflog. */
   gitDir: vscode.Uri;
-  /** Directory shared by every worktree of the repository (holds the refs) */
+  /** Directory shared by every worktree: the refs. */
   commonDir: vscode.Uri;
 }
 
-/**
- * Git related events listeners functions and handlers
- *
- * @namespace gitListeners
- * @function activate - Create git related events listeners
- */
 export namespace gitListeners {
-  /** Delay before inspecting a repository once its state stops changing */
+  /** Delay between the last change of a repository and its inspection. */
   const REFRESH_DEBOUNCE_MS = 1000;
 
   /**
-   * Entries starting a rebase, during which commits are replayed, not made
+   * Reflog entries starting a rebase, `git pull` arguments included.
    *
    * @see _proofs/Proofs/Listeners/Git/Rebase.lean
    */
   const REBASE_START = /^(?:pull(?: .*?)?|rebase(?: -i)?) \(start\): /;
-  // git names the entries of `git pull` after its arguments
-  /** Entries ending a rebase (an interrupted `rebase --quit` writes none) */
+  // Reflog entries ending a rebase. `rebase --quit` writes none.
   const REBASE_END =
     /^(?:pull(?: .*?)?|rebase(?: -i)?) (?:\((?:finish|abort)\)|finished): /;
 
-  /**
-   * Local branch names already seen, per repository common directory.
-   * Shared by every tracker of the same repository (a main checkout and its
-   * worktrees share their branches) so a branch is only counted once. Names
-   * are never removed: deleting and recreating a branch does not count twice.
-   */
+  /** Local branch names already seen, by common directory. Never removed. */
   const knownBranches = new Map<string, Set<string>>();
 
-  /**
-   * Linked worktrees already counted, as `<repository key>\n<name>`. The name
-   * is the worktree's directory under `<common dir>/worktrees`, which is
-   * unique per repository and kept by `git worktree move`. A worktree is seen
-   * by its main checkout and by the other worktrees opened as repositories,
-   * so it is only counted once. Entries are never removed: removing a
-   * worktree and adding it back under the same name does not count twice.
-   */
+  /** Linked worktrees already counted, as `<repository key>\n<name>`. Never removed. */
   const countedWorktrees = new Set<string>();
 
-  /**
-   * Create git related events listeners
-   *
-   * @param {vscode.ExtensionContext} context - Extension context
-   * @returns {void}
-   */
+  /** Registers the listeners. */
   export function activate(context: vscode.ExtensionContext): void {
     if (config.isListenerEnabled(constants.listeners.GIT)) {
       logger.info("Starting git events listeners");
@@ -142,13 +109,11 @@ export namespace gitListeners {
   }
 
   /**
-   * Track every repository of the git extension, including the ones opened
-   * later, until they are closed or the subscriptions are disposed.
+   * Tracks every repository of the git extension, including the ones opened later.
    *
-   * @param {GitAPI} gitAPI - The git extension API
-   * @param {vscode.Disposable[]} subscriptions - Where to register the listeners
-   * @param {number} debounceMs - Delay before inspecting a changed repository
-   * @returns {void}
+   * @param gitAPI - The git extension API
+   * @param subscriptions - Where to register the listeners
+   * @param debounceMs - Delay before inspecting a changed repository
    */
   export function watchRepositories(
     gitAPI: GitAPI,
@@ -164,12 +129,10 @@ export namespace gitListeners {
       trackers.set(repository, new RepositoryTracker(repository, debounceMs));
     };
 
-    // Handle current workspace repositories
     for (const repository of gitAPI.repositories) {
       trackRepository(repository);
     }
 
-    // Handle new repositories
     gitAPI.onDidOpenRepository(trackRepository, null, subscriptions);
     gitAPI.onDidCloseRepository(
       (repository: GitRepository) => {
@@ -180,7 +143,6 @@ export namespace gitListeners {
       subscriptions,
     );
 
-    // Handle push event
     gitAPI.onDidPublish(handlePublish, null, subscriptions);
 
     subscriptions.push({
@@ -198,12 +160,10 @@ export namespace gitListeners {
   }
 
   /**
-   * Find the git directories of a repository. Handles regular checkouts
-   * (`.git` directory) as well as worktrees and submodules (`.git` file
-   * pointing to the actual git directory).
+   * Finds the git directories of a checkout, worktree or submodule.
    *
-   * @param {vscode.Uri} rootUri - Repository root
-   * @returns {Promise<GitDirectories | undefined>} undefined when they cannot be resolved
+   * @param rootUri - Repository root
+   * @returns undefined when they cannot be resolved
    */
   export async function resolveGitDirectories(
     rootUri: vscode.Uri,
@@ -238,25 +198,18 @@ export namespace gitListeners {
         commonDir = resolvePath(gitDir, content);
       }
     } catch {
-      // No commondir file: the git directory is the common directory
+      // No commondir file: both are the same
     }
     return { gitDir, commonDir };
   }
 
   /**
-   * Tell how a branch came to be from the messages of its own reflog
-   * (`<common dir>/logs/refs/heads/<name>`), as written by git 2.56.
+   * Tells how a branch was made from the messages of its reflog.
    *
-   * A renamed or copied branch keeps the reflog of its source and appends
-   * "Branch: renamed refs/heads/old to refs/heads/new". Renaming a branch
-   * that was already known does not create one, but a branch created and
-   * renamed since the last inspection was still created.
-   *
-   * @param {string} name - Branch name
-   * @param {string[]} messages - Messages of the branch reflog, oldest first
-   * @param {readonly string[]} remotes - Names of the repository remotes
-   * @param {(name: string) => boolean} wasKnown - Whether a branch name was seen before
-   * @returns {BranchOrigin} How the branch was made
+   * @param name - Branch name
+   * @param messages - Messages of the branch reflog, oldest first
+   * @param remotes - Names of the repository remotes
+   * @param wasKnown - Whether a branch name was seen before
    */
   export function classifyBranchReflog(
     name: string,
@@ -274,8 +227,7 @@ export namespace gitListeners {
     if (first === undefined) {
       return "unknown";
     }
-    // "branch: Created from HEAD" / "from main" / "from origin/x" /
-    // "from refs/remotes/origin/x" (checkout of a remote branch by name)
+    // "branch: Created from HEAD", "from main", "from refs/remotes/origin/x"
     const from = /^branch: Created from (.+)$/.exec(first);
     if (from) {
       const qualified = from[1].startsWith("refs/remotes/");
@@ -285,29 +237,23 @@ export namespace gitListeners {
         (qualified && source.endsWith(`/${name}`));
       return fromNamesake ? "checkout" : "created";
     }
-    // First commit of an orphan branch (the very first branch of a
-    // repository is never counted, see collectCreatedBranches)
+    // First commit of an orphan branch
     if (first.startsWith("commit (initial):")) {
       return "created";
     }
-    // "clone: from <url>", "fetch origin x:x: storing head"...
+    // "clone: from <url>", "fetch origin x:x: storing head"
     return "checkout";
   }
 
   /**
-   * Find the local branches that were not known before and were created
-   * locally, then remember them.
-   * Their own reflog tells whether they were created, renamed or checked out
-   * from a remote branch. Without one, a local branch pointing at the same
-   * commit as the remote branch of the same name is taken as checked out
-   * from it. The first branches of a repository that had none (`git init`)
-   * are not counted.
+   * Counts the local branches created since the last call and remembers them. The
+   * first branches of a repository that had none are not counted.
    *
-   * @param {Set<string>} known - Branch names already seen, updated in place
-   * @param {GitRef[]} localBranches - Current local branches
-   * @param {() => Promise<GitRef[]>} getRemoteBranches - Lazily lists remote branches
-   * @param {(name: string, wasKnown: (name: string) => boolean) => Promise<BranchOrigin>} getOrigin - Reads how a branch was made
-   * @returns {Promise<number>} Number of branches created
+   * @param known - Branch names already seen, updated in place
+   * @param localBranches - Current local branches
+   * @param getRemoteBranches - Lists the remote branches, to tell the origin of a
+   *   branch without a reflog
+   * @param getOrigin - Reads how a branch was made
    *
    * @see _proofs/Proofs/Listeners/Git/CountOnce.lean
    */
@@ -332,7 +278,7 @@ export namespace gitListeners {
     if (newBranches.length === 0) {
       return 0;
     }
-    // Remember them before awaiting so a concurrent refresh cannot count them
+    // Remember them before awaiting: refreshes can overlap
     for (const branch of newBranches) {
       known.add(branch.name as string);
     }
@@ -371,11 +317,10 @@ export namespace gitListeners {
   }
 
   /**
-   * Count the worktrees that were not counted before, then remember them.
+   * Counts the worktrees not counted yet and remembers them.
    *
-   * @param {Set<string>} counted - Worktrees already counted, updated in place
-   * @param {string[]} ids - Worktrees newly seen by a tracker
-   * @returns {number} Number of worktrees created
+   * @param counted - Worktrees already counted, updated in place
+   * @param ids - Worktrees newly seen by a tracker
    */
   export function collectCreatedWorktrees(
     counted: Set<string>,
@@ -391,13 +336,7 @@ export namespace gitListeners {
     return created;
   }
 
-  /**
-   * List the names of the linked worktrees of a repository, the way the git
-   * extension does: one directory per worktree under `<common dir>/worktrees`.
-   *
-   * @param {vscode.Uri} commonDir - Repository common directory
-   * @returns {Promise<string[]>} Worktree names
-   */
+  /** Lists the names of the linked worktrees of a repository. */
   export async function listWorktreeNames(
     commonDir: vscode.Uri,
   ): Promise<string[]> {
@@ -421,12 +360,8 @@ export namespace gitListeners {
   }
 
   /**
-   * Summarize the local branch refs of a repository, so that branches are
-   * only listed (with `git for-each-ref`, which shows a progress indicator in
-   * the Source Control view) when one may have been created.
-   *
-   * @param {vscode.Uri} commonDir - Repository common directory
-   * @returns {Promise<string>} A value that changes when a branch is added, removed or renamed
+   * Summarizes the local branch refs of a repository in a value that changes when a
+   * branch is added, removed or renamed.
    */
   export async function branchRefsFingerprint(
     commonDir: vscode.Uri,
@@ -448,7 +383,7 @@ export namespace gitListeners {
     } catch {
       parts.push("\0no-loose-refs");
     }
-    // Packed refs, and the reftable ref storage (no loose refs at all)
+    // Packed refs and reftable storage
     for (const file of ["packed-refs", nodePath.join("reftable", "tables.list")]) {
       try {
         const { mtimeMs, size } = await fs.promises.stat(
@@ -462,50 +397,35 @@ export namespace gitListeners {
     return parts.sort().join("\n");
   }
 
-  /**
-   * Classify a HEAD reflog entry message (the part after the tab), as written
-   * by git whether the operation ran from VS Code or from a terminal.
-   * Pulls are deliberately ignored: integrating upstream changes is routine
-   * syncing, not a merge or rebase made by the user. Concluding a conflicted
-   * operation counts the same as the operation going through cleanly.
-   *
-   * @param {string} message - Reflog entry message
-   * @returns {ReflogAction[]} Tracked actions of the entry, empty when none
-   */
+  /** Lists the tracked actions of a HEAD reflog message. Pulls have none. */
   export function classifyReflogMessage(message: string): ReflogAction[] {
-    // "commit (amend): message" rewrites a commit, it does not add one
     if (message.startsWith("commit (amend):")) {
       return ["amend"];
     }
-    // Every other `git commit`: "commit: message", "commit (initial): ...",
-    // or concluding a conflicted operation. The message is empty (and git
-    // drops the space: "commit:") for a commit without a message.
+    // "commit: message", "commit (initial): ...", "commit:" without a message
     const commit = /^commit(?: \(([a-z-]+)\))?:(?: (.*))?$/.exec(message);
     if (commit) {
       const [, kind, subject = ""] = commit;
       switch (kind) {
         case "cherry-pick":
-          // A clean cherry-pick ("cherry-pick: ...") is not a commit either
           return [];
         case "merge":
-          // A conflicted pull: git names the merge after the fetched URL
-          // ("Merge branch 'main' of github.com:me/repo")
+          // Conflicted pull: "Merge branch 'main' of github.com:me/repo"
           return /^Merge (?:branch|branches|tag) .+ of /.test(subject)
             ? []
             : ["commit", "merge"];
         case undefined:
-          // A conflicted revert (a clean one writes "revert: ...")
+          // Conflicted revert
           return /^Revert "/.test(subject) ? [] : ["commit"];
         default:
           return ["commit"];
       }
     }
-    // "merge feature: Merge made by the 'ort' strategy." / "merge x: Fast-forward"
+    // "merge feature: Merge made by the 'ort' strategy."
     if (/^merge\s/.test(message)) {
       return ["merge"];
     }
-    // "rebase (finish): returning to refs/heads/x", "rebase -i (finish): ..."
-    // or "rebase finished: returning to ..." (older apply backend)
+    // "rebase (finish): ...", "rebase -i (finish): ...", "rebase finished: ..."
     if (/^rebase(?: -i)? (?:\(finish\)|finished): /.test(message)) {
       return ["rebase"];
     }
@@ -513,15 +433,13 @@ export namespace gitListeners {
   }
 
   /**
-   * Count the tracked actions of consecutive HEAD reflog entries. Commits
-   * made while a rebase is stopped (e.g. `git commit` after resolving a
-   * conflict, before `git rebase --continue`) replay existing commits, so
-   * they are not counted.
+   * Counts the tracked actions of consecutive HEAD reflog entries. Commits made
+   * during a rebase are not counted.
    *
-   * @param {string[]} messages - Reflog entry messages, oldest first
-   * @param {boolean} inRebase - Whether a rebase was in progress before them
-   * @param {boolean} fromPull - Whether that rebase was started by a pull, whose completion is not counted
-   * @returns {{ counts: ReflogCounts, inRebase: boolean, fromPull: boolean }} The counts, and the rebase in progress after them
+   * @param messages - Reflog entry messages, oldest first
+   * @param inRebase - Whether a rebase was in progress before them
+   * @param fromPull - Whether a pull started that rebase, which is then not counted
+   * @returns The counts, and the rebase in progress after them
    *
    * @see _proofs/Proofs/Listeners/Git/Reflog.lean
    */
@@ -533,7 +451,7 @@ export namespace gitListeners {
     const counts: ReflogCounts = { amend: 0, commit: 0, merge: 0, rebase: 0 };
     for (const message of messages) {
       for (const action of classifyReflogMessage(message)) {
-        // A pull that stopped on a conflict finishes as a plain rebase
+        // A pull stopped on a conflict finishes as a plain rebase
         if (
           action === "rebase" ? !fromPull : !inRebase || action === "amend"
         ) {
@@ -552,11 +470,8 @@ export namespace gitListeners {
   }
 
   /**
-   * Extract the messages of complete reflog lines.
-   * Line format: `<old> <new> <name> <<email>> <timestamp> <tz>\t<message>`
-   *
-   * @param {string} text - Reflog content made of complete lines
-   * @returns {string[]} Messages of the entries
+   * Extracts the messages of complete reflog lines
+   * (`<old> <new> <name> <<email>> <timestamp> <tz>\t<message>`).
    */
   export function parseReflogMessages(text: string): string[] {
     return text
@@ -566,29 +481,27 @@ export namespace gitListeners {
   }
 
   /**
-   * Watches a single repository and turns its state changes into progressions.
-   * State changes are debounced and inspections are serialized.
-   *
-   * @class RepositoryTracker
+   * Turns the state changes of a repository into progressions. Changes are
+   * debounced and inspections serialized.
    */
   export class RepositoryTracker implements vscode.Disposable {
     private readonly disposables: vscode.Disposable[] = [];
     private timer: ReturnType<typeof setTimeout> | undefined;
     private queue: Promise<void> = Promise.resolve();
     private directories: Promise<GitDirectories | undefined> | undefined;
-    /** Key of the repository shared by its worktrees (resolved common dir) */
+    /** Resolved common directory, shared by the worktrees. */
     private key: Promise<string> | undefined;
-    /** Bytes of the HEAD reflog already processed, undefined until the baseline */
+    /** Bytes of the HEAD reflog already processed, undefined until the baseline. */
     private reflogOffset: number | undefined;
-    /** Branch refs at the last branch inspection, see branchRefsFingerprint */
+    /** Branch refs at the last inspection, see branchRefsFingerprint. */
     private branchesFingerprint: string | undefined;
-    /** Last processed line of the HEAD reflog, to find it back if rewritten */
+    /** Last processed line of the HEAD reflog. */
     private reflogLastLine: Buffer | undefined;
-    /** Whether a rebase was in progress at the last processed reflog entry */
+    /** Whether a rebase was in progress at the last processed entry. */
     private inRebase = false;
-    /** Whether that rebase was started by a pull */
+    /** Whether a pull started that rebase. */
     private fromPull = false;
-    /** Worktrees this tracker saw, undefined until the baseline */
+    /** Worktrees seen by this tracker, undefined until the baseline. */
     private seenWorktrees: Set<string> | undefined;
     private watchingCommonDir = false;
     private disposed = false;
@@ -600,11 +513,11 @@ export namespace gitListeners {
       this.disposables.push(
         repository.state.onDidChange(() => this.schedule()),
       );
-      // Record the initial state (baseline) without counting anything
+      // The first inspection only records the baseline
       this.schedule();
     }
 
-    /** Debounce a refresh of the repository */
+    /** Schedules an inspection. */
     private schedule(): void {
       if (this.disposed) {
         return;
@@ -615,12 +528,7 @@ export namespace gitListeners {
       }, this.debounceMs);
     }
 
-    /**
-     * Inspect the repository and update the progressions. Calls are
-     * serialized so two inspections never interleave.
-     *
-     * @returns {Promise<void>}
-     */
+    /** Inspects the repository and updates the progressions, one call at a time. */
     refresh(): Promise<void> {
       this.queue = this.queue
         .then(() => this.inspect())
@@ -633,7 +541,7 @@ export namespace gitListeners {
     }
 
     private async inspect(): Promise<void> {
-      // HEAD is unset until the git extension ran its first status
+      // HEAD is unset until the first status of the git extension
       if (this.disposed || !this.repository.state.HEAD) {
         return;
       }
@@ -649,7 +557,7 @@ export namespace gitListeners {
       }
       this.watchCommonDir(directories);
 
-      // Independent steps: one failing must not keep the others from running
+      // One failing step must not stop the others
       const steps: [string, () => Promise<void>][] = [
         ["branches", () => this.inspectBranches(directories.commonDir, key)],
         ["reflog", () => this.inspectReflog(directories.gitDir)],
@@ -667,10 +575,8 @@ export namespace gitListeners {
     }
 
     /**
-     * The git extension only watches the git directory of the worktree a
-     * repository was opened from. When that is a linked worktree, branches
-     * and worktrees created from a terminal (they live in the common
-     * directory) would go unnoticed until an unrelated status refresh.
+     * Watches the common directory of a linked worktree, which the git extension does
+     * not.
      */
     private watchCommonDir(directories: GitDirectories): void {
       if (
@@ -683,9 +589,7 @@ export namespace gitListeners {
       const watcher = vscode.workspace.createFileSystemWatcher(
         new vscode.RelativePattern(
           directories.commonDir,
-          // `git worktree add` writes worktrees/<name>/gitdir right after
-          // creating its directory, and the watcher often misses that file:
-          // the directory itself is reported reliably
+          // The watcher often misses the gitdir file of a new worktree
           "{worktrees/*,worktrees/*/gitdir,refs/heads/**,packed-refs}",
         ),
       );
@@ -697,12 +601,7 @@ export namespace gitListeners {
       );
     }
 
-    /**
-     * Count the linked worktrees that appeared since the first inspection.
-     * Each tracker keeps its own baseline: a worktree opened as a repository
-     * lists itself at its first inspection, which must not keep the main
-     * checkout from counting it.
-     */
+    /** Counts the linked worktrees added since this tracker's first inspection. */
     private async inspectWorktrees(
       commonDir: vscode.Uri,
       key: string,
@@ -729,11 +628,7 @@ export namespace gitListeners {
       }
     }
 
-    /**
-     * Read the HEAD reflog entries appended since the last inspection.
-     * The first inspection only records where the reflog ends, so past
-     * history is never counted.
-     */
+    /** Counts the HEAD reflog entries appended since the last inspection. */
     private async inspectReflog(gitDir: vscode.Uri): Promise<void> {
       const reflogPath = nodePath.join(gitDir.fsPath, "logs", "HEAD");
       let content: Buffer;
@@ -744,7 +639,7 @@ export namespace gitListeners {
         }
         content = await fs.promises.readFile(reflogPath);
       } catch {
-        // No reflog yet (fresh repository): count everything once it appears
+        // No reflog yet: count every entry once it appears
         if (this.reflogOffset === undefined) {
           this.reflogOffset = 0;
           this.inRebase = rebaseInProgress(gitDir);
@@ -767,8 +662,7 @@ export namespace gitListeners {
         lastLine &&
         !content.subarray(start - lastLine.length, start).equals(lastLine)
       ) {
-        // Rewritten (`git gc` expiring old entries, possibly right after
-        // appending new ones): resume after the last line we processed
+        // Rewritten by `git gc`: resume after the last processed line
         const at = content.lastIndexOf(lastLine);
         if (at < 0) {
           this.setReflogBaseline(content);
@@ -778,7 +672,7 @@ export namespace gitListeners {
       }
 
       const appended = content.subarray(start);
-      // Keep a partially written last line for the next inspection
+      // Keep a partial last line for the next inspection
       const end = appended.lastIndexOf(0x0a) + 1;
       this.reflogOffset = start + end;
       if (end === 0) {
@@ -791,7 +685,7 @@ export namespace gitListeners {
         this.inRebase,
         this.fromPull,
       );
-      // A rebase stopped with `git rebase --quit` writes no end entry
+      // `git rebase --quit` writes no end entry
       this.inRebase = tally.inRebase && rebaseInProgress(gitDir);
       this.fromPull = tally.fromPull;
       const { counts } = tally;
@@ -818,7 +712,7 @@ export namespace gitListeners {
       }
     }
 
-    /** Record where the HEAD reflog currently ends, without counting anything */
+    /** Records the end of the HEAD reflog without counting anything. */
     private setReflogBaseline(content: Buffer): void {
       const end = content.lastIndexOf(0x0a) + 1;
       this.reflogOffset = end;
@@ -888,18 +782,16 @@ export namespace gitListeners {
   }
 
   /**
-   * Forget every known branch and worktree. Only meant for tests.
+   * Resets the module state.
+   *
+   * @internal
    */
   export function _resetState(): void {
     knownBranches.clear();
     countedWorktrees.clear();
   }
 
-  /**
-   * Identify a repository by its common directory, resolved so that a
-   * checkout opened through a symlink and its worktrees (whose `.git` file
-   * holds the real path) share the same key.
-   */
+  /** Identifies a repository by its common directory, symlinks resolved. */
   async function repositoryKey(commonDir: vscode.Uri): Promise<string> {
     try {
       return await fs.promises.realpath(commonDir.fsPath);
@@ -908,10 +800,7 @@ export namespace gitListeners {
     }
   }
 
-  /**
-   * Read the reflog messages of a local branch, oldest first. Empty when the
-   * branch has no reflog (reflogs disabled, e.g. in a bare repository).
-   */
+  /** Reads the reflog messages of a local branch, oldest first, none without a reflog. */
   async function readBranchReflog(
     commonDir: vscode.Uri,
     name: string,
@@ -928,16 +817,16 @@ export namespace gitListeners {
     }
   }
 
-  /** Whether a rebase is stopped in a worktree (for a conflict, an edit...) */
+  /** Whether a rebase is stopped in a worktree. */
   function rebaseInProgress(gitDir: vscode.Uri): boolean {
     return ["rebase-merge", "rebase-apply"].some((name) =>
       fs.existsSync(nodePath.join(gitDir.fsPath, name)),
     );
   }
 
-  /** Copy of the complete line of `content` ending (newline included) at `end` */
+  /** Copies the complete line of `content` ending (newline included) at `end`. */
   function lastLineEndingAt(content: Buffer, end: number): Buffer {
-    // (a negative offset would make lastIndexOf search from the end)
+    // A negative offset would search from the end
     const start = end >= 2 ? content.lastIndexOf(0x0a, end - 2) + 1 : 0;
     return Buffer.from(content.subarray(start, end));
   }
@@ -946,9 +835,7 @@ export namespace gitListeners {
     return new TextDecoder().decode(await vscode.workspace.fs.readFile(uri));
   }
 
-  /**
-   * Resolve a path read from a git file, relative to a base directory.
-   */
+  /** Resolves a path read from a git file against a base directory. */
   function resolvePath(base: vscode.Uri, target: string): vscode.Uri {
     const isAbsolute = target.startsWith("/") || /^[a-zA-Z]:[\\/]/.test(target);
     return isAbsolute

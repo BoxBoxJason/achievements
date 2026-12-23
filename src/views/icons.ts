@@ -25,7 +25,6 @@ export function getPackagedImages(
 ): { [key: string]: string } {
   const images: { [key: string]: string } = {};
 
-  // Merge all flat icons maps
   const iconsMap: Record<string, string[]> = Object.assign(
     {},
     webview.icons.pusheen,

@@ -1,9 +1,4 @@
-/**
- * Database control module for achievements extension
- *
- * @namespace db_model
- * @author: BoxBoxJason
- */
+/** Database connection, persistence and queries. */
 
 import * as crypto from "node:crypto";
 import * as path from "node:path";
@@ -17,51 +12,32 @@ import { db_lock } from "../lock";
 import Progression from "./tables/Progression";
 import { catalog } from "./catalog";
 
-// ================== MODULE VARIABLES ==================
-// Path to the database file
 let DATABASE_PATH: string;
-// Database file name
 const DATABASE_FILENAME = "achievements.sqlite";
-// Database connection object
 let DB: Database | null = null;
 let SQL: SqlJsStatic | null = null;
-// Flag to prevent database saves during initialization
+// Saves are skipped while set
 let isInitializing = false;
-// Debounce window for scheduleSave(): coalesces bursts of mutations
-// (e.g. keystrokes) into a single full-DB export/write.
 const SAVE_DEBOUNCE_MS = 2000;
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
-// Number of mutations announced through scheduleSave()
+/** Number of mutations announced through scheduleSave(). */
 let changeCount = 0;
-// Tail of the queue of database saves, so that they never overlap
+/** Tail of the queue of saves, which never overlap. */
 let saveChain: Promise<void> = Promise.resolve();
-// Suffix of the temporary files database saves are written to
+/** Suffix of the temporary files saves are written to. */
 const TEMP_SUFFIX = ".tmp";
-// Age after which a temporary save file is known to be abandoned
+/** Age from which a temporary save file is abandoned. */
 const TEMP_FILE_MAX_AGE_MS = 60000;
-// Errors with which Windows refuses to replace a file another process (an
-// antivirus, an indexer, another window reading it) has open. They are
-// transient, so the rename is retried a few times before giving up.
+/** Errors of a rename on Windows while another process has the file open. */
 const TRANSIENT_RENAME_ERRORS = new Set(["EPERM", "EACCES", "EBUSY"]);
 const RENAME_RETRY_DELAYS_MS = [50, 100, 200, 400, 800];
 
-// ================== MODULE FUNCTIONS ==================
-
-/**
- * Database control module for achievements extension
- *
- * @namespace db_model
- * @function getDB
- * @function init
- * @function saveDB
- * @function activate
- * @function deactivate
- */
+/** Database module. */
 export namespace db_model {
   /**
-   * Get the database connection object.
+   * Returns the database connection.
    *
-   * @returns {Promise<Database>} The database connection object
+   * @throws When the database is not initialized
    */
   export async function getDB(): Promise<Database> {
     if (!DB) {
@@ -70,32 +46,18 @@ export namespace db_model {
     return DB;
   }
 
-  /**
-   * Check if the database is ready for operations.
-   * Returns false while initialization is in progress.
-   *
-   * @returns {boolean} True if database is fully initialized and ready
-   */
+  /** Whether the database is initialized. */
   export function isReady(): boolean {
     return !isInitializing && DB !== null;
   }
 
   /**
-   * Open an existing database file, falling back to a fresh database if the
-   * file on disk is unusable.
+   * Opens a database file, or a fresh database when the file is damaged. A damaged
+   * file is moved aside when writable.
    *
-   * sql.js accepts any buffer in its `Database` constructor and only reports
-   * a damaged file on the first read, so the image is probed here rather than
-   * left to blow up later in the migrations (which would fail activation and
-   * take every command and listener down with it).
-   *
-   * Only the instance holding the lock may move the file aside: a read-only
-   * instance could otherwise move away a file the writer just saved.
-   *
-   * @param {SqlJsStatic} sql The sql.js runtime
-   * @param {Buffer} buffer The database file contents
-   * @param {boolean} writable Whether this instance holds the database lock
-   * @returns {Promise<Database>} The database connection object
+   * @param sql - The sql.js runtime
+   * @param buffer - The database file contents
+   * @param writable - Whether this instance holds the database lock
    */
   async function loadExistingDatabase(
     sql: SqlJsStatic,
@@ -115,12 +77,11 @@ export namespace db_model {
       try {
         db?.close();
       } catch {
-        // The database is already unusable, nothing to salvage here
+        // The database is already unusable
       }
       if (writable) {
         await quarantineDatabase((err as Error).message);
       } else {
-        // The file is left for the instance holding the lock to deal with
         logger.warn(
           `Could not read the database (${(err as Error).message}), ` +
             "showing an empty one in this read-only window",
@@ -131,12 +92,10 @@ export namespace db_model {
   }
 
   /**
-   * Move a damaged database file aside so the extension can start over with a
-   * fresh one instead of failing on every activation.
+   * Moves a damaged database file aside.
    *
-   * @param {string} reason The failure that made the database unusable
-   * @returns {Promise<void>}
-   * @throws {Error} When the file cannot be moved aside
+   * @param reason - The failure that made the database unusable
+   * @throws When the file cannot be moved
    *
    * @see _proofs/Proofs/Database/Persistence/Save.lean
    */
@@ -145,7 +104,6 @@ export namespace db_model {
     try {
       await fs.promises.rename(DATABASE_PATH, backupPath);
     } catch (err) {
-      // Going on would overwrite the only copy with an empty database
       throw new Error(
         `the database is damaged (${reason}) and could not be moved aside: ${(err as Error).message}`,
         { cause: err },
@@ -159,11 +117,10 @@ export namespace db_model {
   }
 
   /**
-   * Initialize the database.
+   * Opens the database.
    *
-   * @param {vscode.ExtensionContext} context The extension context object
-   * @param {boolean} writable Whether this instance holds the database lock
-   * @returns {Promise<void>}
+   * @param context - The extension context
+   * @param writable - Whether this instance holds the database lock
    */
   async function init(
     context: vscode.ExtensionContext,
@@ -198,9 +155,6 @@ export namespace db_model {
 
       logger.debug("Database initialized successfully");
     } catch (err) {
-      // Fatal for the extension's core functionality and not otherwise
-      // surfaced to the user (the caller re-throws without its own UI),
-      // so this is one of the rare cases worth an explicit notification.
       logger.showError(
         `Achievements: Failed to initialize database: ${(err as Error).message}`,
       );
@@ -209,29 +163,22 @@ export namespace db_model {
   }
 
   /**
-   * Save the database to disk.
-   * Will not save if in readonly mode or during initialization.
-   *
-   * @returns {Promise<void>}
+   * Saves the database to disk, after any save in progress. Does nothing in
+   * read-only mode or during initialization.
    *
    * @see _proofs/Proofs/Database/Persistence/Save.lean
    */
   export function saveDB(): Promise<void> {
-    // Saves are chained so two of them (e.g. a debounced save still in flight
-    // when deactivate() flushes) never write the file at the same time.
     const run = saveChain.then(writeDatabaseFile, writeDatabaseFile);
     saveChain = run;
     return run;
   }
 
   /**
-   * Export the in-memory database and atomically replace the file on disk.
-   * Only ever called through saveDB(), one at a time.
-   *
-   * @returns {Promise<void>}
+   * Exports the database and atomically replaces the file. Must only be called
+   * through saveDB().
    */
   async function writeDatabaseFile(): Promise<void> {
-    // Prevent saves during database initialization to avoid partial/corrupted state
     if (isInitializing) {
       logger.debug("Skipping database save - database is still initializing");
       return;
@@ -246,31 +193,20 @@ export namespace db_model {
       return;
     }
 
-    // Never write without owning the lock: another instance holds its own
-    // copy of the database in memory, and two writers corrupt the file.
     if (!db_lock.holdsLock()) {
       logger.warn("Skipping database save - database lock is not held");
       return;
     }
 
-    // Write to a sibling temporary file and rename over the database: a
-    // plain writeFile() truncates the real file first, so a crash or a
-    // shutdown mid-write would leave a damaged database behind. rename() is
-    // atomic within a directory, so the database on disk is always either
-    // the previous save or this one. The temporary name is unique so that no
-    // other save, even from another process, can ever write into it.
     const tempPath = `${DATABASE_PATH}.${process.pid}-${crypto
       .randomBytes(6)
       .toString("hex")}${TEMP_SUFFIX}`;
     try {
-      // Progressions are counted in memory: write the changed ones first
       Progression.flush(DB);
       const buffer = Buffer.from(DB.export());
       const handle = await fs.promises.open(tempPath, "wx");
       try {
         await handle.writeFile(buffer);
-        // Flush to disk before the rename, otherwise a power loss can leave
-        // the renamed file empty or partially written
         await handle.sync();
       } finally {
         await handle.close();
@@ -281,21 +217,16 @@ export namespace db_model {
       try {
         await fs.promises.rm(tempPath, { force: true });
       } catch {
-        // Cleaned up by removeLeftoverTempFiles() on next activation
+        // Removed by removeLeftoverTempFiles()
       }
     }
   }
 
   /**
-   * Move a fully written temporary save over the database file.
+   * Renames a complete temporary save over the database file, if the lock is still
+   * held. Nothing may await between that check and the rename.
    *
-   * The lock is checked again right before the rename: the export and the
-   * flush above are asynchronous, and the lock may have been lost (and
-   * another instance may have loaded the file) in the meantime. The rename is
-   * synchronous, so no other callback runs between the check and it.
-   *
-   * @param {string} tempPath The temporary file holding the new database
-   * @returns {Promise<void>}
+   * @param tempPath - The temporary save
    *
    * @see _proofs/Proofs/Database/Lock/Exclusivity.lean
    */
@@ -324,11 +255,8 @@ export namespace db_model {
   }
 
   /**
-   * Remove temporary save files left behind by saves that were interrupted
-   * (e.g. an extension host killed mid-write). Only called while holding the
-   * lock, and only removes files old enough not to belong to a live save.
-   *
-   * @returns {Promise<void>}
+   * Removes the abandoned temporary save files. Must only be called while holding
+   * the lock.
    */
   async function removeLeftoverTempFiles(): Promise<void> {
     const dir = path.dirname(DATABASE_PATH);
@@ -351,16 +279,7 @@ export namespace db_model {
     }
   }
 
-  /**
-   * Schedule a database save, coalescing calls that happen within the
-   * debounce window into a single saveDB() (a full DB export + file
-   * rewrite) instead of blocking the caller on it. Prefer this over
-   * calling saveDB() directly from mutation hot paths (e.g. per-keystroke
-   * progression updates); use saveDB() directly when the write must
-   * happen immediately and be awaited (init, tests).
-   *
-   * @returns {void}
-   */
+  /** Schedules a save, shared by every call within SAVE_DEBOUNCE_MS. */
   export function scheduleSave(): void {
     changeCount++;
     if (saveTimer) {
@@ -374,13 +293,7 @@ export namespace db_model {
     }, SAVE_DEBOUNCE_MS);
   }
 
-  /**
-   * Cancel any pending debounced save and write the database immediately.
-   * Call this before the database connection is closed (e.g. deactivate())
-   * so a debounced mutation is never silently lost.
-   *
-   * @returns {Promise<void>}
-   */
+  /** Cancels the scheduled save and saves immediately. */
   export async function flushPendingSave(): Promise<void> {
     if (saveTimer) {
       clearTimeout(saveTimer);
@@ -390,22 +303,16 @@ export namespace db_model {
   }
 
   /**
-   * Activate the database module.
-   * This function should be called when the extension is activated.
-   * It will create the database file if it does not exist, and apply any necessary migrations.
+   * Opens the database, creating and migrating it as needed.
    *
-   * @memberof db_model
-   * @function activate
-   *
-   * @param {vscode.ExtensionContext} context The extension context object
-   * @param {string} dbPath Optional custom database path (for testing)
-   * @returns {Promise<boolean>} True if database is writable, false if readonly
+   * @param context - The extension context
+   * @param dbPath - Database path replacing the default one
+   * @returns Whether the database is writable
    */
   export async function activate(
     context: vscode.ExtensionContext,
     dbPath?: string,
   ): Promise<boolean> {
-    // Set flag to prevent saves during initialization
     isInitializing = true;
     let hasLock = false;
     let succeeded = false;
@@ -415,33 +322,27 @@ export namespace db_model {
       await fs.promises.mkdir(databaseDir, { recursive: true });
       DATABASE_PATH = dbPath || path.join(databaseDir, DATABASE_FILENAME);
 
-      // Try to acquire the database lock
       hasLock = await db_lock.acquireLock(DATABASE_PATH);
 
       await init(context, hasLock);
 
       if (DB) {
-        // Only apply migrations and init data if we have write access
         if (hasLock) {
           await removeLeftoverTempFiles();
           await applyMigration(DB);
           await db_init.activate();
         }
-        // Progressions and unlocked achievements are served from memory
         Progression.load(DB);
         catalog.load(DB);
       }
       succeeded = true;
     } catch (err) {
-      // Nothing will ever write the database from this window: release the
-      // lock so another window can take it instead of starting read-only
       if (hasLock) {
         hasLock = false;
         await db_lock.releaseLock();
       }
       throw err;
     } finally {
-      // Mark database as ready and perform final save if we have write access
       isInitializing = false;
       if (succeeded && hasLock && DB && !db_lock.isReadOnly()) {
         await saveDB();
@@ -452,24 +353,15 @@ export namespace db_model {
   }
 
   /**
-   * Deactivate the database module.
-   * This function should be called when the extension is deactivated.
-   * It will close the database connection and release the lock.
-   *
-   * @memberof db_model
-   * @function deactivate
-   *
-   * @returns {Promise<void>}
+   * Saves and closes the database, then releases the lock.
    *
    * @see _proofs/Proofs/Database/Persistence/Save.lean
    */
   export async function deactivate(): Promise<void> {
-    // Reset initialization flag on deactivation
     isInitializing = false;
 
     if (DB && !db_lock.isReadOnly()) {
-      // Events keep arriving while a save awaits I/O: save until none did.
-      // Nothing may await between the last check and close().
+      // Save until no change arrived meanwhile. Nothing may await before close().
       let saved: number;
       do {
         saved = changeCount;
@@ -487,13 +379,11 @@ export namespace db_model {
       }
     }
 
-    // Release the database lock
     await db_lock.releaseLock();
   }
 
   /**
-   * Reset module state for testing purposes.
-   * This function should only be used in tests.
+   * Resets the module state.
    *
    * @internal
    */
@@ -510,12 +400,7 @@ export namespace db_model {
     }
   }
 
-  /**
-   * Runs statements in a transaction, rolled back when one throws.
-   *
-   * @param db - The database
-   * @param statements - Runs the statements
-   */
+  /** Runs statements in a transaction, rolled back when one throws. */
   export function transaction(db: Database, statements: () => void): void {
     db.run("BEGIN TRANSACTION");
     try {
@@ -527,14 +412,7 @@ export namespace db_model {
     }
   }
 
-  /**
-   * Execute a query and return the first row as an object (or null if no rows).
-   *
-   * @param {Database} db The database connection object
-   * @param {string} query The query to execute
-   * @param {SqlValue[]} params The parameters to bind to the query
-   * @returns {T | null} The first result row or null
-   */
+  /** Returns the first row of a query, null when there is none. */
   export function get<T extends object>(
     db: Database,
     query: string,
@@ -553,14 +431,7 @@ export namespace db_model {
     }
   }
 
-  /**
-   * Execute a query and return all rows as objects.
-   *
-   * @param {Database} db The database connection object
-   * @param {string} query The query to execute
-   * @param {SqlValue[]} params The parameters to bind to the query
-   * @returns {T[]} The result rows
-   */
+  /** Returns every row of a query. */
   export function getAll<T extends object>(
     db: Database,
     query: string,

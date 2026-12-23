@@ -1,14 +1,6 @@
 /**
- * In-memory achievement catalog and unlock state.
- *
- * The achievements are fully defined by the stacking templates, so they are
- * built in memory (in well under a millisecond) instead of being stored in,
- * and queried from, the database. The database only keeps what the user did:
- * the progressions, the daily sessions, and one `achievements` row per
- * unlocked achievement (keyed by title).
- *
- * @namespace catalog
- * @author BoxBoxJason
+ * In-memory achievement catalog, built from the stacking templates, and unlock
+ * state, stored as one `achievements` row per unlocked title.
  */
 
 import { Database } from "sql.js";
@@ -17,20 +9,18 @@ import { StackingTemplates } from "./init/StackingTemplates";
 import type { StackingAchievementTemplate } from "./tables/Achievement";
 import logger from "../../utils/logger";
 
-// ==================== TYPES ====================
-
-// A criterion of a catalog achievement: the progression must reach required
+/** A progression and the value it must reach. */
 export interface CatalogCriterion {
   progression: string;
   required: number;
 }
 
-// A tier of a stacking template
+/** A tier of a stacking template. */
 export interface CatalogAchievement {
-  // Position in the catalog, stable for a given set of templates
+  /** Position in the catalog. */
   id: number;
   title: string;
-  // Key shared by every tier of a template: its title template
+  /** Key shared by every tier of a template: its title template. */
   chain: string;
   icon: string;
   category: string;
@@ -41,20 +31,18 @@ export interface CatalogAchievement {
   exp: number;
   hidden: boolean;
   repeatable: boolean;
-  // Ids of the achievements to unlock first (the previous tier)
+  /** Ids of the achievements to unlock first. */
   requirements: number[];
   criteria: CatalogCriterion[];
 }
-
-// ==================== MODULE VARIABLES ====================
 
 let entries: CatalogAchievement[] | null = null;
 let byId = new Map<number, CatalogAchievement>();
 let byChain = new Map<string, CatalogAchievement[]>();
 let byProgression = new Map<string, CatalogAchievement[]>();
-// Templates added by tests on top of the default ones
+/** Templates added by tests. */
 let extraTemplates: [StackingAchievementTemplate, number][] = [];
-// Unlocked achievements: title -> achievedAt (ISO-8601, null if unknown)
+/** Unlock dates (ISO-8601, null if unknown) by title. */
 let achieved = new Map<string, string | null>();
 
 const UNLOCK_QUERY = `INSERT INTO achievements
@@ -62,22 +50,11 @@ const UNLOCK_QUERY = `INSERT INTO achievements
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)
     ON CONFLICT(title) DO UPDATE SET achieved = 1, achievedAt = excluded.achievedAt`;
 
-// ==================== MODULE FUNCTIONS ====================
-
-/**
- * In-memory achievement catalog namespace
- *
- * @namespace catalog
- */
+/** Achievement catalog. */
 export namespace catalog {
   /**
-   * Lists every default stacking template along with the multiplier its
-   * criteria values are stored with (time spent templates count hours, but
-   * their progressions count seconds)
-   *
-   * @memberof catalog
-   *
-   * @returns {[StackingAchievementTemplate, number][]} - The templates and their multipliers
+   * Lists the templates with the multiplier of their criteria values: 3600 for the
+   * time spent templates, whose values are hours.
    */
   export function collectStackingTemplates(): [
     StackingAchievementTemplate,
@@ -91,13 +68,13 @@ export namespace catalog {
   }
 
   /**
-   * Adds the tiers of a template to the catalog being built. A title already
-   * in the catalog is redefined in place.
+   * Adds the tiers of a template to a catalog. A title already in it is redefined
+   * in place.
    *
-   * @param {CatalogAchievement[]} list - The catalog being built
-   * @param {Map<string, CatalogAchievement>} titles - Its entries by title
-   * @param {StackingAchievementTemplate} template - The template
-   * @param {number} multiplier - Multiplier of the criteria values
+   * @param list - The catalog being built
+   * @param titles - Its entries by title
+   * @param template - The template
+   * @param multiplier - Multiplier of the criteria values
    *
    * @see _proofs/Proofs/Database/Catalog/Thresholds.lean
    */
@@ -118,7 +95,6 @@ export namespace catalog {
       template.criterias.forEach((progression, index) => {
         const value = template.criteriasFunctions[index](tier);
         criteria.set(progression, value * multiplier);
-        // The description shows the template unit (hours, not seconds)
         description = description.replace(progression, String(value));
       });
 
@@ -158,9 +134,7 @@ export namespace catalog {
   }
 
   /**
-   * Builds the catalog and its lookup tables, once
-   *
-   * @returns {CatalogAchievement[]} - Every achievement, by id
+   * Returns every achievement by id, building the catalog on the first call.
    *
    * @see _proofs/Proofs/Database/Catalog/Shipped.lean
    */
@@ -193,7 +167,6 @@ export namespace catalog {
     for (const tiers of byChain.values()) {
       tiers.sort((a, b) => a.tier - b.tier);
     }
-    // Lowest requirement first, so a check can stop at the first one unmet
     for (const [progression, dependents] of byProgression) {
       const required = (entry: CatalogAchievement) =>
         entry.criteria.find((c) => c.progression === progression)?.required ?? 0;
@@ -203,47 +176,32 @@ export namespace catalog {
     return list;
   }
 
-  /**
-   * Every achievement of the catalog, by id
-   *
-   * @memberof catalog
-   *
-   * @returns {readonly CatalogAchievement[]} - The achievements
-   */
+  /** Returns every achievement, by id. */
   export function all(): readonly CatalogAchievement[] {
     return build();
   }
 
-  /**
-   * @memberof catalog
-   * @param {number} id - An achievement id
-   * @returns {CatalogAchievement | undefined} - The achievement
-   */
+  /** Returns the achievement of an id. */
   export function getById(id: number): CatalogAchievement | undefined {
     build();
     return byId.get(id);
   }
 
-  /** Lists the tier chains by key, their tiers lowest first. */
+  /** Lists the tier chains by key, lowest tier first. */
   export function chains(): [string, readonly CatalogAchievement[]][] {
     build();
     return [...byChain];
   }
 
-  /**
-   * @memberof catalog
-   * @param {string} chain - A chain key
-   * @returns {readonly CatalogAchievement[]} - Its tiers, lowest first
-   */
+  /** Returns the tiers of a chain, lowest first. */
   export function getChain(chain: string): readonly CatalogAchievement[] {
     build();
     return byChain.get(chain) ?? [];
   }
 
   /**
-   * @memberof catalog
-   * @param {string} progression - A progression name
-   * @returns {readonly CatalogAchievement[]} - The achievements with a criterion on it, lowest requirement first
+   * Returns the achievements with a criterion on a progression, lowest requirement
+   * first.
    */
   export function getDependents(
     progression: string,
@@ -252,15 +210,7 @@ export namespace catalog {
     return byProgression.get(progression) ?? [];
   }
 
-  // ==================== UNLOCK STATE ====================
-
-  /**
-   * Load the unlocked achievements from the database
-   *
-   * @memberof catalog
-   *
-   * @param {Database} db - The database
-   */
+  /** Loads the unlocked achievements from the database. */
   export function load(db: Database): void {
     achieved = new Map();
     try {
@@ -272,37 +222,27 @@ export namespace catalog {
         achieved.set(title, achievedAt ?? null);
       }
     } catch (err) {
-      // A read-only window can open a database without any table yet
+      // No table yet
       logger.warn(`Could not load unlocked achievements: ${(err as Error).message}`);
     }
   }
 
-  /**
-   * @memberof catalog
-   * @param {CatalogAchievement} entry - An achievement
-   * @returns {boolean} - Whether it is unlocked
-   */
+  /** Whether an achievement is unlocked. */
   export function isAchieved(entry: CatalogAchievement): boolean {
     return achieved.has(entry.title);
   }
 
-  /**
-   * @memberof catalog
-   * @param {CatalogAchievement} entry - An achievement
-   * @returns {string | null} - When it was unlocked, null if it is not (or unknown)
-   */
+  /** Returns when an achievement was unlocked, null if it is not or unknown. */
   export function achievedAt(entry: CatalogAchievement): string | null {
     return achieved.get(entry.title) ?? null;
   }
 
   /**
-   * Mark an achievement as unlocked, in memory and in the database
+   * Unlocks an achievement, in memory and in the database.
    *
-   * @memberof catalog
-   *
-   * @param {Database} db - The database
-   * @param {CatalogAchievement} entry - The achievement
-   * @param {string} at - When it was unlocked (ISO-8601)
+   * @param db - The database
+   * @param entry - The achievement
+   * @param at - The unlock date (ISO-8601)
    */
   export function unlock(
     db: Database,
@@ -331,28 +271,17 @@ export namespace catalog {
     db_model.scheduleSave();
   }
 
-  /**
-   * Mark an achievement as locked again, in memory and in the database
-   *
-   * @memberof catalog
-   *
-   * @param {Database} db - The database
-   * @param {CatalogAchievement} entry - The achievement
-   */
+  /** Locks an achievement again, in memory and in the database. */
   export function lock(db: Database, entry: CatalogAchievement): void {
     db.run("DELETE FROM achievements WHERE title = ?", [entry.title]);
     achieved.delete(entry.title);
     db_model.scheduleSave();
   }
 
-  // ==================== TESTING ====================
-
   /**
-   * Add a template to the catalog. Used for testing.
-   * @internal
+   * Adds a template to the catalog.
    *
-   * @param {StackingAchievementTemplate} template - The template
-   * @param {number} multiplier - Multiplier of the criteria values
+   * @internal
    */
   export function _addTemplate(
     template: StackingAchievementTemplate,
@@ -363,8 +292,8 @@ export namespace catalog {
   }
 
   /**
-   * Forget the unlock state, the templates added by tests and the built
-   * catalog. Used for testing.
+   * Resets the module state.
+   *
    * @internal
    */
   export function _resetState(): void {

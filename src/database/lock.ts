@@ -1,22 +1,9 @@
 /**
- * Database lock manager for multi-instance VS Code support
+ * Database lock shared by every VS Code window: a single writer, every other
+ * instance is read-only.
  *
- * Every VS Code window runs its own extension host, and they all share the
- * same database file. sql.js keeps the whole database in memory and rewrites
- * the file on every save, so two writers would not just lose each other's
- * changes: their saves interleave on disk and leave a malformed file behind.
- * This lock guarantees a single writer; every other instance is read-only.
- *
- * The lock is a small JSON marker file, written both next to the database, which
- * every instance sharing it sees, and in the temp directory, where earlier
- * versions look for it. Each is created
- * atomically and exclusively (hard link of a fully written file), so two
- * instances starting at the same time (which is exactly what happens when the
- * extension is upgraded and every window restarts its extension host) can
- * never both believe they own it.
- *
- * @namespace db_lock
- * @author BoxBoxJason
+ * The lock is a JSON marker file created atomically and exclusively, both next
+ * to the database and in the temp directory, where earlier versions look for it.
  */
 
 import * as crypto from "node:crypto";
@@ -26,42 +13,31 @@ import * as os from "node:os";
 import * as vscode from "vscode";
 import logger from "../utils/logger";
 
-// ================== MODULE VARIABLES ==================
 let isReadOnlyMode = false;
 let databasePath: string | null = null;
-// Random identifier of the lock we hold (null when we do not hold it). The pid
-// alone is not enough: the same extension host can activate several times.
+/** Random identifier of the lock held, null when none is. */
 let ownToken: string | null = null;
 let refreshTimer: ReturnType<typeof setInterval> | null = null;
-// lockTime of the last marker we wrote (creation or refresh) at each path. As
-// long as it is younger than LOCK_SAFE_AGE_MS, no other instance can have judged our lock
-// stale, so nobody else can have written the database in the meantime.
+/** lockTime of the last marker written at each path. */
 const lastConfirmedAt = new Map<string, number>();
-// Time source, replaceable in tests to simulate an event loop stall
+/** Time source, replaceable in tests. */
 let now: () => number = Date.now;
 
-// Lock configuration
-// Abandoned removal claims stepped over before giving up on a marker
+/** Abandoned removal claims stepped over before giving up on a marker. */
 const MAX_CLAIMS = 8;
-// Longest database path whose encoding fits in a file name, along with the
-// suffix of the temporary markers
+/** Longest encoded database path that fits in a marker file name with its suffix. */
 const MAX_ENCODED_PATH_BYTES = 153;
-// A lock whose timestamp has not been refreshed within this window is treated as
-// abandoned (e.g. left behind by an ungraceful shutdown) and can be taken over.
+/** Age from which a marker that was not refreshed can be taken over. */
 const LOCK_STALE_THRESHOLD_MS = 15000; // 15 seconds
-// How often we rewrite our own lock timestamp so a live lock is never seen as
-// stale, and re-check that we still own it (compromised-lock detection).
+/** Interval between two checks and refreshes of the held markers. */
 const LOCK_REFRESH_INTERVAL_MS = 5000; // 5 seconds
-// Oldest our own marker may be for us to keep trusting it as-is. Past this
-// age (e.g. after the event loop stalled or the machine slept), another
-// instance may be about to take the lock over, so we renew it through the
-// same exclusive protocol a takeover uses, or give it up. Kept well below
-// LOCK_STALE_THRESHOLD_MS so the refresh never races a takeover.
+/**
+ * Age past which a held marker is renewed through the takeover protocol. Must
+ * stay well below LOCK_STALE_THRESHOLD_MS.
+ */
 const LOCK_SAFE_AGE_MS = 10000; // 10 seconds
 
-// Content of the lock marker. `pID` and `lockTime` keep the format written by
-// earlier versions of the extension (cross-process-lock), so an instance still
-// running an older version during an upgrade keeps honouring our lock.
+/** Content of a marker. `pID` and `lockTime` are read by earlier versions. */
 interface LockMetadata {
   pID: number;
   lockTime: number;
@@ -69,14 +45,10 @@ interface LockMetadata {
   host?: string;
 }
 
-// Where a pid means something: containers sharing a database each have their own
+/** Host and pid namespace in which a pid is meaningful. */
 const PID_SPACE = `${os.hostname()}:${readPidNamespace()}`;
 
-/**
- * The identifier of our pid namespace
- *
- * @returns The namespace on Linux, an empty string elsewhere
- */
+/** Reads the pid namespace on Linux, an empty string elsewhere. */
 function readPidNamespace(): string {
   try {
     return fs.readlinkSync("/proc/self/ns/pid");
@@ -86,43 +58,24 @@ function readPidNamespace(): string {
 }
 
 /**
- * Database lock manager namespace
- *
- * @namespace db_lock
- * @function acquireLock - Attempts to acquire the database lock
- * @function releaseLock - Releases the database lock
- * @function isReadOnly - Returns whether the extension is in readonly mode
- * @function holdsLock - Verifies that this instance still owns the lock
- * @function getLockFilePath - Returns the lock file path for a database path
+ * Database lock manager.
  *
  * @see _proofs/Proofs/Database/Lock/Exclusivity.lean
  */
 export namespace db_lock {
-  /**
-   * Extract the errno code (ENOENT, EEXIST...) of a filesystem error.
-   *
-   * @param err - The caught error
-   * @returns The error code, if any
-   */
+  /** Reads the errno code (ENOENT, EEXIST...) of a filesystem error, if any. */
   function errorCode(err: unknown): string | undefined {
     return (err as { code?: string } | null)?.code;
   }
 
   /**
-   * Get the lock file path for a given database path.
-   *
-   * @param dbPath - The database file path
-   * @returns The lock file path
+   * Builds the path of a database's marker in the temp directory. Paths too long
+   * for a file name are hashed.
    *
    * @see _proofs/Proofs/Database/Lock/FileName.lean
    */
   export function getLockFilePath(dbPath: string): string {
-    // Use os.tmpdir() which works on all platforms (Linux, Windows, macOS)
-    // and handles readOnlyRootFs scenarios better
     const tmpDir = os.tmpdir();
-    // Create a unique but deterministic name based on the database path
-    // Longer paths are hashed. Shorter ones keep the encoding earlier versions
-    // use, so both contend for the same lock during an upgrade.
     const dbPathHash =
       Buffer.byteLength(dbPath) <= MAX_ENCODED_PATH_BYTES
         ? Buffer.from(dbPath).toString("base64url")
@@ -131,11 +84,8 @@ export namespace db_lock {
   }
 
   /**
-   * The markers to hold for a database: the one every instance sharing the
-   * file sees, then the one earlier versions honour.
-   *
-   * @param dbPath - The database file path
-   * @returns The lock file paths
+   * Lists the markers to hold for a database: the one next to it, then the one in
+   * the temp directory.
    *
    * @see _proofs/Proofs/Database/Lock/Exclusivity.lean
    */
@@ -143,12 +93,7 @@ export namespace db_lock {
     return [`${dbPath}.lock`, getLockFilePath(dbPath)];
   }
 
-  /**
-   * Parse lock marker contents.
-   *
-   * @param raw - The marker file contents
-   * @returns The parsed metadata, or null if it is not a valid marker
-   */
+  /** Parses the contents of a marker, null when they are not valid. */
   function parseLockMetadata(raw: string): LockMetadata | null {
     try {
       const parsed = JSON.parse(raw) as Partial<LockMetadata>;
@@ -169,12 +114,7 @@ export namespace db_lock {
     }
   }
 
-  /**
-   * Read and parse the lock marker at a given path.
-   *
-   * @param lockPath - The lock file path
-   * @returns The parsed metadata, or null if it is missing or unreadable
-   */
+  /** Reads the marker at a path, null when it is missing or unreadable. */
   function readLockFile(lockPath: string): LockMetadata | null {
     try {
       return parseLockMetadata(fs.readFileSync(lockPath, "utf8"));
@@ -183,34 +123,27 @@ export namespace db_lock {
     }
   }
 
-  /**
-   * Whether a process with the given pid is still running on this machine.
-   *
-   * @param pid - The process id to probe
-   * @returns false only when the process is known to be gone
-   */
+  /** Whether a process may still be running: false only when it is known to be gone. */
   function isProcessAlive(pid: number): boolean {
     try {
       process.kill(pid, 0);
       return true;
     } catch (err) {
-      // EPERM means the process exists but belongs to someone else
+      // EPERM: the process exists but belongs to another user
       return errorCode(err) !== "ESRCH";
     }
   }
 
   /**
-   * Whether an existing lock marker can be taken over.
+   * Whether a marker is abandoned and can be taken over.
    *
-   * @param lockPath - The lock file path
-   * @param metadata - The parsed marker, or null if it could not be parsed
-   * @returns true if the lock is abandoned
+   * @param lockPath - The marker path
+   * @param metadata - The parsed marker, null if it could not be parsed
    */
   function isStale(lockPath: string, metadata: LockMetadata | null): boolean {
     const time = now();
     if (!metadata) {
-      // Unparseable marker: either garbage, or an older version caught midway
-      // through a (non-atomic) write. Only take it over once it is clearly old.
+      // Unparseable: abandoned once it is old
       try {
         return time - fs.statSync(lockPath).mtimeMs > LOCK_STALE_THRESHOLD_MS;
       } catch {
@@ -221,24 +154,21 @@ export namespace db_lock {
       return true;
     }
     if (metadata.host !== undefined && metadata.host !== PID_SPACE) {
-      // Its pid says nothing here: only its age can tell
+      // Other pid space: only the age is meaningful
       return false;
     }
     if (metadata.pID === process.pid) {
-      // Left behind by an earlier activation of this same extension host
+      // Earlier activation of this extension host
       return true;
     }
-    // The owner crashed or was killed without releasing the lock (e.g. an
-    // extension host shut down mid-upgrade): no need to wait for the timeout.
     return !isProcessAlive(metadata.pID);
   }
 
   /**
-   * Write our marker to a private temporary file next to the lock file, so the
-   * lock file itself only ever appears or changes with complete contents.
+   * Writes a marker to a temporary file next to its final path.
    *
-   * @param lockPath - The lock file path
-   * @param token - Our lock token
+   * @param lockPath - The marker path
+   * @param token - The lock token
    * @returns The temporary file path and the lockTime written in it
    */
   function writeMarkerFile(
@@ -256,14 +186,7 @@ export namespace db_lock {
     return { tempPath, lockTime: metadata.lockTime };
   }
 
-  /**
-   * Remove a file, logging instead of throwing. Used for our own temporary
-   * markers: on Windows an antivirus or indexer holding the file open makes
-   * the removal fail (EBUSY/EPERM), which must not undo a successful lock
-   * operation.
-   *
-   * @param filePath - The file to remove
-   */
+  /** Removes a file, logging a failure instead of throwing. */
   function removeQuietly(filePath: string): void {
     try {
       fs.rmSync(filePath, { force: true });
@@ -275,25 +198,22 @@ export namespace db_lock {
   }
 
   /**
-   * Atomically create the lock file, failing if it already exists.
+   * Creates a marker atomically.
    *
-   * @param lockPath - The lock file path
-   * @param token - Our lock token
-   * @returns true if we created the lock, false if it is already held
+   * @param lockPath - The marker path
+   * @param token - The lock token
+   * @returns false when the marker already exists
    */
   function tryCreateLock(lockPath: string, token: string): boolean {
     const { tempPath, lockTime } = writeMarkerFile(lockPath, token);
     let created = false;
     try {
-      // link() is atomic and fails with EEXIST if the target exists, and the
-      // marker is published with its full contents at once
       fs.linkSync(tempPath, lockPath);
       created = true;
     } catch (err) {
       const code = errorCode(err);
       if (code !== "EEXIST") {
-        // Filesystem without hard links: fall back to an exclusive create
-        // (still atomic, but the contents follow the creation)
+        // Filesystem without hard links
         logger.debug(`Hard link unavailable for lock (${code}), using O_EXCL`);
         try {
           fs.writeFileSync(lockPath, fs.readFileSync(tempPath), {
@@ -308,7 +228,7 @@ export namespace db_lock {
         }
       }
     }
-    // Never throw past this point: the lock may already be ours
+    // Must not throw: the lock may already be held
     removeQuietly(tempPath);
     if (created) {
       lastConfirmedAt.set(lockPath, lockTime);
@@ -316,12 +236,7 @@ export namespace db_lock {
     return created;
   }
 
-  /**
-   * Read a marker as it is on disk.
-   *
-   * @param lockPath - The lock file path
-   * @returns Its contents, or null if it is missing or unreadable
-   */
+  /** Reads the contents of a marker, null when it is missing or unreadable. */
   function readRawMarker(lockPath: string): string | null {
     try {
       return fs.readFileSync(lockPath, "utf8");
@@ -331,12 +246,11 @@ export namespace db_lock {
   }
 
   /**
-   * Claim the right to remove one marker, so that two instances never act on
-   * the same one. A claim left by an instance that died is stepped over once
-   * it is as old as a stale lock.
+   * Claims the exclusive right to remove a marker. A claim as old as a stale lock
+   * is stepped over.
    *
    * @param base - Claim path prefix, unique to the marker contents
-   * @returns The attempt number claimed, or null if another instance holds it
+   * @returns The attempt number claimed, null if another instance holds the claim
    */
   function claimRemoval(base: string): number | null {
     for (let attempt = 0; attempt < MAX_CLAIMS; attempt++) {
@@ -362,13 +276,12 @@ export namespace db_lock {
   }
 
   /**
-   * Remove a marker if it is the one we expect. It is never moved, so no other
-   * instance can create a lock in place of one we end up keeping.
+   * Removes a marker if it is the expected one. The marker is never moved.
    *
-   * @param lockPath - The lock file path
-   * @param isExpected - Whether the marker is the one we mean to remove
-   * @returns "removed" if the expected marker was removed, "missing" if there
-   *   was none, "kept" if it is another one or being removed by someone else
+   * @param lockPath - The marker path
+   * @param isExpected - Whether the marker is the one to remove
+   * @returns "removed", "missing" if there was none, "kept" if it is another one
+   *   or another instance is removing it
    *
    * @see _proofs/Proofs/Database/Lock/Exclusivity.lean
    */
@@ -391,7 +304,7 @@ export namespace db_lock {
     }
     let removed = false;
     try {
-      // Under the claim: it may have been removed or replaced before we got it
+      // Read again under the claim
       const current = readRawMarker(lockPath);
       if (current !== raw) {
         return current === null ? "missing" : "kept";
@@ -400,7 +313,6 @@ export namespace db_lock {
       removed = true;
       return "removed";
     } finally {
-      // Abandoned claims go once their marker is gone for good
       for (let index = removed ? 0 : attempt; index <= attempt; index++) {
         removeQuietly(`${base}${index}`);
       }
@@ -408,19 +320,17 @@ export namespace db_lock {
   }
 
   /**
-   * Remove an abandoned lock, making sure we remove the exact marker we judged
-   * stale and not a fresh one another instance created in the meantime.
+   * Removes the marker judged stale, and no other.
    *
-   * @param lockPath - The lock file path
-   * @param stale - The marker contents that were judged stale
-   * @returns true if the stale lock is gone and creation can be retried
+   * @param lockPath - The marker path
+   * @param stale - The marker contents judged stale
+   * @returns Whether creation can be retried
    */
   function removeStaleLock(
     lockPath: string,
     stale: LockMetadata | null,
   ): boolean {
     try {
-      // "missing": someone else removed it first, creation decides who wins
       return (
         removeMarkerIfExpected(lockPath, (marker) =>
           stale === null
@@ -436,9 +346,7 @@ export namespace db_lock {
     }
   }
 
-  /**
-   * Stop the periodic lock refresh timer, if it is running.
-   */
+  /** Stops the periodic refresh. */
   function stopLockRefresh(): void {
     if (refreshTimer) {
       clearInterval(refreshTimer);
@@ -447,10 +355,9 @@ export namespace db_lock {
   }
 
   /**
-   * Handle the lock being compromised (removed or taken over by another
-   * process). Switches the extension to read-only mode.
+   * Switches to read-only mode after the lock was lost.
    *
-   * @param reason - Human readable description of what went wrong
+   * @param reason - What went wrong
    */
   function handleLockCompromised(reason: string): void {
     logger.error(`Database lock was compromised: ${reason}`);
@@ -463,11 +370,11 @@ export namespace db_lock {
   }
 
   /**
-   * Remove the markers we still own.
+   * Removes the markers still held for a database.
    *
-   * @param dbPath - The database file path
-   * @param token - Our lock token
-   * @returns true if a marker of ours was removed
+   * @param dbPath - The database path
+   * @param token - The lock token
+   * @returns Whether a marker was removed
    */
   function removeOwnMarkers(dbPath: string, token: string): boolean {
     let removed = false;
@@ -487,11 +394,7 @@ export namespace db_lock {
     return removed;
   }
 
-  /**
-   * Verify that we still own every marker.
-   *
-   * @returns true if we hold the lock
-   */
+  /** Whether every marker is still held. Releases the remaining ones otherwise. */
   function verifyOwnership(): boolean {
     if (!databasePath || !ownToken) {
       return false;
@@ -501,19 +404,16 @@ export namespace db_lock {
     if (lockPaths(dbPath).every((lockPath) => verifyMarker(lockPath, token))) {
       return true;
     }
-    // Do not keep other instances out with the markers we still have
     removeOwnMarkers(dbPath, token);
     return false;
   }
 
   /**
-   * Verify that we still own a marker, and recover it if it vanished (temp
-   * directory cleaners, or an older version of the extension deleting markers
-   * it does not own).
+   * Whether a marker is still held. One that aged or vanished is renewed when no
+   * other instance can have taken it.
    *
-   * @param lockPath - The lock file path
-   * @param token - Our lock token
-   * @returns true if we hold the marker
+   * @param lockPath - The marker path
+   * @param token - The lock token
    */
   function verifyMarker(lockPath: string, token: string): boolean {
     const metadata = readLockFile(lockPath);
@@ -521,10 +421,7 @@ export namespace db_lock {
       if (now() - metadata.lockTime <= LOCK_SAFE_AGE_MS) {
         return true;
       }
-      // Our marker went (nearly) stale, e.g. the event loop stalled: another
-      // instance may be taking it over right now. Renew it the way a takeover
-      // would (move it aside, then create a fresh one exclusively), so that
-      // exactly one of us ends up with the lock.
+      // Another instance may be taking it over: remove it and compete for a new one
       try {
         if (
           removeStaleLock(lockPath, metadata) &&
@@ -540,13 +437,8 @@ export namespace db_lock {
       return false;
     }
     if (!metadata && !fs.existsSync(lockPath)) {
-      // A marker that vanished while it was fresh was deleted by a temp
-      // directory cleaner or an older version of the extension: nobody else
-      // can have owned the database since, so claim it again (atomically, so
-      // if anyone else did in the meantime, we lose). If it was already old
-      // enough to be taken over, another instance may have taken it, written
-      // the database and released it: our in-memory copy is outdated and
-      // writing it would erase that instance's changes.
+      // Only a marker that was fresh can be created again: past that age another
+      // instance may have taken the lock and written the database
       if (now() - (lastConfirmedAt.get(lockPath) ?? 0) <= LOCK_SAFE_AGE_MS) {
         try {
           if (tryCreateLock(lockPath, token)) {
@@ -568,17 +460,11 @@ export namespace db_lock {
     return false;
   }
 
-  /**
-   * Start the periodic task that keeps our lock alive: it verifies that we
-   * still own the marker and refreshes its timestamp so a live lock is never
-   * mistaken for a stale one.
-   */
+  /** Starts the periodic check and refresh of the held markers. */
   function startLockRefresh(): void {
     stopLockRefresh();
     refreshTimer = setInterval(() => {
-      // verifyOwnership() guarantees our marker is younger than
-      // LOCK_SAFE_AGE_MS, so nobody can be taking it over: overwriting it
-      // right after (synchronously) cannot replace another instance's lock.
+      // Must stay synchronous: verifyOwnership() guarantees no takeover until then
       if (!verifyOwnership() || !databasePath || !ownToken) {
         return;
       }
@@ -587,7 +473,6 @@ export namespace db_lock {
         try {
           const marker = writeMarkerFile(lockPath, ownToken);
           tempPath = marker.tempPath;
-          // rename() replaces the marker atomically: readers never see it empty
           fs.renameSync(tempPath, lockPath);
           tempPath = null;
           lastConfirmedAt.set(lockPath, marker.lockTime);
@@ -601,16 +486,15 @@ export namespace db_lock {
         }
       }
     }, LOCK_REFRESH_INTERVAL_MS);
-    // Don't keep the extension host event loop alive just for this timer.
     refreshTimer.unref();
   }
 
   /**
-   * Create a marker, taking over an abandoned one.
+   * Creates a marker, taking over an abandoned one.
    *
-   * @param lockPath - The lock file path
-   * @param token - Our lock token
-   * @returns true if we created the marker
+   * @param lockPath - The marker path
+   * @param token - The lock token
+   * @returns Whether the marker was created
    */
   function acquireMarker(lockPath: string, token: string): boolean {
     if (tryCreateLock(lockPath, token)) {
@@ -628,11 +512,10 @@ export namespace db_lock {
   }
 
   /**
-   * Attempts to acquire an exclusive lock on the database.
-   * If the lock cannot be acquired, the extension will run in readonly mode.
+   * Acquires the lock of a database, or switches to read-only mode.
    *
-   * @param dbPath - The path to the database file
-   * @returns Promise<boolean> - true if lock acquired (write mode), false if readonly
+   * @param dbPath - The database path
+   * @returns Whether the lock was acquired
    */
   export async function acquireLock(dbPath: string): Promise<boolean> {
     stopLockRefresh();
@@ -653,7 +536,6 @@ export namespace db_lock {
       }
 
       if (!acquired) {
-        // Another instance has the lock
         logger.warn(
           "Another VS Code instance has the database lock - running in read-only mode",
         );
@@ -673,9 +555,7 @@ export namespace db_lock {
       );
       return true;
     } catch (err) {
-      // Some other error occurred
       logger.error(`Failed to acquire database lock: ${(err as Error).message}`);
-      // Default to readonly mode to be safe
       isReadOnlyMode = true;
       vscode.window.showWarningMessage(
         "Achievements: Failed to acquire database lock. Running in read-only mode.",
@@ -684,12 +564,7 @@ export namespace db_lock {
     }
   }
 
-  /**
-   * Releases the database lock if it was acquired. A lock owned by another
-   * instance is never touched.
-   *
-   * @returns Promise<void>
-   */
+  /** Releases the lock if it is held. */
   export async function releaseLock(): Promise<void> {
     stopLockRefresh();
 
@@ -702,32 +577,19 @@ export namespace db_lock {
     databasePath = null;
   }
 
-  /**
-   * Returns whether the extension is running in read-only mode.
-   *
-   * In readonly mode:
-   * - The database can be read but not written to
-   * - Listeners should not be activated
-   * - Achievements will not be tracked
-   *
-   * @returns boolean - true if in readonly mode
-   */
+  /** Whether this instance must not write the database. */
   export function isReadOnly(): boolean {
     return isReadOnlyMode;
   }
 
-  /**
-   * Verify, right before writing the database, that this instance still owns
-   * the lock. Switches to read-only mode if it does not.
-   *
-   * @returns boolean - true if it is safe to write the database
-   */
+  /** Whether the lock is still held. Switches to read-only mode if it is not. */
   export function holdsLock(): boolean {
     return !isReadOnlyMode && verifyOwnership();
   }
 
   /**
-   * Force reset the readonly state. Used primarily for testing.
+   * Resets the module state.
+   *
    * @internal
    */
   export function _resetState(): void {
@@ -740,18 +602,15 @@ export namespace db_lock {
   }
 
   /**
-   * Replace the time source, to simulate an event loop stall. Used for testing.
-   * @internal
+   * Replaces the time source.
    *
-   * @param clock - The new time source, or undefined to restore Date.now
+   * @internal
+   * @param clock - The new time source, undefined to restore Date.now
    */
   export function _setClock(clock?: () => number): void {
     now = clock ?? Date.now;
   }
 
-  /**
-   * Expose the takeover's removal step. Used for testing.
-   * @internal
-   */
+  /** @internal */
   export const _removeStaleLock = removeStaleLock;
 }

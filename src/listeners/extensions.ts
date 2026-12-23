@@ -1,9 +1,4 @@
-/**
- * Extensions events listeners for achievements extension
- *
- * @namespace extensionsListeners
- * @author BoxBoxJason
- */
+/** Extension and theme listeners. */
 
 import * as vscode from "vscode";
 import { ProgressionController } from "../database/controller/progressions";
@@ -11,21 +6,9 @@ import { constants } from "../constants";
 import logger from "../utils/logger";
 import { config } from "../config/config";
 
-/**
- * Extensions and Themes related events listeners functions and handlers
- *
- * @namespace extensionsListeners
- * @function activate - Create extensions and themes related events listeners
- */
 export namespace extensionsListeners {
-  /**
-   * Check the total number of installed extensions and themes
-   *
-   * @memberof extensionsListeners
-   * @returns {Promise<void>}
-   */
+  /** Updates the numbers of installed extensions and themes. */
   export async function checkExtensions(): Promise<void> {
-    // Check the total number of installed extensions
     const extensionCount = vscode.extensions.all.length;
     await ProgressionController.updateProgression(
       constants.criteria.EXTENSIONS_INSTALLED,
@@ -45,11 +28,11 @@ export namespace extensionsListeners {
   }
 
   /**
-   * Fetch the latest versions of extensions from the VS Marketplace.
-   * Throws on network or API errors (caller must handle offline scenario).
+   * Fetches the latest versions of extensions from the VS Marketplace.
    *
-   * @param extensionIds - List of "publisher.name" identifiers
-   * @returns Map of lowercase "publisher.name" → latest version string
+   * @param extensionIds - "publisher.name" identifiers
+   * @returns Versions by lowercase identifier
+   * @throws On network or API errors
    */
   async function fetchLatestExtensionVersions(
     extensionIds: string[],
@@ -110,11 +93,8 @@ export namespace extensionsListeners {
   }
 
   /**
-   * Check how many installed extensions are outdated by querying the VS Marketplace.
-   * Silently skips the update when offline or if the API is unreachable.
-   *
-   * @memberof extensionsListeners
-   * @returns {Promise<void>}
+   * Updates the number of outdated extensions, unchanged when the VS Marketplace is
+   * unreachable.
    */
   export async function checkOutdatedExtensions(): Promise<void> {
     try {
@@ -158,13 +138,7 @@ export namespace extensionsListeners {
     }
   }
 
-  /**
-   * Handle theme change event
-   *
-   * @memberof extensionsListeners
-   * @param {vscode.ColorTheme} event - The theme change event
-   * @returns {Promise<void>}
-   */
+  /** Counts a theme change. */
   export async function handleThemeChange(
     _event: vscode.ColorTheme,
   ): Promise<void> {
@@ -173,12 +147,7 @@ export namespace extensionsListeners {
     );
   }
 
-  /**
-   * Create extensions and themes related events listeners
-   *
-   * @param {vscode.ExtensionContext} context - Extension context
-   * @returns {void}
-   */
+  /** Registers the listeners and counts the installed extensions. */
   export function activate(context: vscode.ExtensionContext): void {
     if (config.isListenerEnabled(constants.listeners.EXTENSIONS)) {
       logger.info("Starting extensions events listeners");
@@ -208,11 +177,9 @@ export namespace extensionsListeners {
 
       logger.debug("Extensions listeners activated");
 
-      // Check the total number of installed extensions at the boot
       checkExtensions().catch((err: unknown) => logger.error(err));
 
-      // Opt-in only: this sends the user's installed extension IDs to the
-      // VS Marketplace over the network. See achievements.checkOutdatedExtensions.
+      // Sends the installed extension ids to the VS Marketplace
       if (config.checkOutdatedExtensionsEnabled()) {
         checkOutdatedExtensions().catch((err: unknown) => logger.error(err));
       }

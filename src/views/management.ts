@@ -4,14 +4,11 @@ import { getPackagedImages, PostMessage } from "./icons";
 import { backendRequests } from "./requests/backend";
 import logger from "../utils/logger";
 
-/**
- * Setup methods for the Achievements webview panel
- */
+/** Achievements webview panel. */
 export namespace AchievementsWebview {
   export function setupAchievementsPanel(
     context: vscode.ExtensionContext,
   ): vscode.WebviewPanel {
-    // Create and show the webview panel
     const panel: vscode.WebviewPanel | undefined =
       vscode.window.createWebviewPanel(
         "achievements",
@@ -29,7 +26,6 @@ export namespace AchievementsWebview {
       );
     panel.webview.html = getDefaultWebviewContentReact(context, panel);
 
-    // Receive messages from the webview event
     panel.webview.onDidReceiveMessage(
       async (message) => {
         try {
