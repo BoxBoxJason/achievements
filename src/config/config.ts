@@ -6,7 +6,6 @@
  */
 
 import path from "path";
-import fs from "fs";
 import logger from "../utils/logger";
 import * as vscode from "vscode";
 import { webview } from "../views/viewconst";
@@ -73,7 +72,9 @@ export namespace config {
 
     const config = getConfig();
     logger.setLogLevel(config.logLevel);
-    logger.setLogDir(config.logDirectory);
+    if (!logger.setLogDir(config.logDirectory)) {
+      logger.setLogDir(defaultLogDir);
+    }
 
     // Prompt the user to set an username if it is the default one
     if (config.username === webview.DEFAULT_USER) {
@@ -111,6 +112,17 @@ export namespace config {
   }
 
   /**
+   * Resolves the log directory setting, without touching the disk or the setting.
+   *
+   * @param directory - The setting value
+   * @returns The directory, or the default one when it is not an absolute path
+   */
+  function resolveLogDirectory(directory: string): string {
+    const trimmed = directory.trim();
+    return path.isAbsolute(trimmed) ? trimmed : defaultLogDir;
+  }
+
+  /**
    * Returns the config object as a readonly object
    *
    * @memberof config
@@ -131,9 +143,9 @@ export namespace config {
         "notification"
           ? "notification"
           : "mascot",
-      logDirectory: extensionRawConfig
-        .get<string>("logDirectory", defaultLogDir)
-        .trim(),
+      logDirectory: resolveLogDirectory(
+        extensionRawConfig.get<string>("logDirectory", ""),
+      ),
       username: extensionRawConfig
         .get<string>("username", webview.DEFAULT_USER)
         .trim(),
@@ -172,24 +184,6 @@ export namespace config {
         time: extensionRawConfig.get<boolean>("listeners.time", true),
       },
     };
-
-    // Check if the log directory is a valid path, if not, set it to the default
-    if (!path.isAbsolute(extensionConfig.logDirectory)) {
-      logger.warn(
-        `Invalid log directory path: ${extensionConfig.logDirectory}, setting to default`,
-      );
-      updateConfig("logDirectory", defaultLogDir);
-      extensionConfig.logDirectory = defaultLogDir;
-    }
-    try {
-      fs.mkdirSync(extensionConfig.logDirectory, { recursive: true });
-    } catch (error) {
-      logger.error(
-        `Error creating log directory: ${error}, setting to default`,
-      );
-      updateConfig("logDirectory", defaultLogDir);
-      extensionConfig.logDirectory = defaultLogDir;
-    }
     return extensionConfig;
   }
 
