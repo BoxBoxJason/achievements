@@ -48,8 +48,6 @@ export class DailySession {
       }
       db_model.scheduleSave();
 
-      // Fetch the inserted row back by its unique date, since sql.js's API
-      // does not expose the RETURNING clause.
       const newSession = db_model.get<DailySessionDict>(
         db,
         `SELECT * FROM daily_sessions WHERE date = ?`,

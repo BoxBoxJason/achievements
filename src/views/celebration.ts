@@ -1,17 +1,10 @@
-/**
- * In-editor achievement celebration: an animated card showing the mascot
- * sprite and the unlocked achievement, drawn next to the cursor.
- *
- * @module celebration
- * @author BoxBoxJason
- */
+/** Animated card announcing an unlocked achievement in the editor. */
 
 import * as vscode from "vscode";
 import fs from "fs";
 import path from "path";
 import logger from "../utils/logger";
 
-// ==================== TYPES ====================
 export interface CelebratedAchievement {
   title: string;
   exp: number;
@@ -22,20 +15,19 @@ interface PendingCard {
   fallback: () => void;
 }
 
-// ==================== CONSTANTS ====================
-/** Sprite displayed on the card, relative to the assets directory */
+/** Mascot sprite, relative to the assets directory. */
 export const MASCOT_SPRITE = ["icons", "mascot", "trophy.svg"];
 
-/** Time a card stays on screen, matching the SVG animation length */
+/** Time a card stays on screen: the SVG animation length. */
 export const CARD_DURATION_MS = 4200;
 
-/** Cards waiting beyond this count fall back to a notification */
+/** Cards that can wait, the next ones fall back to a notification. */
 export const MAX_PENDING_CARDS = 3;
 
-/** Titles longer than this are truncated with an ellipsis */
+/** Length above which titles are truncated. */
 export const MAX_TITLE_LENGTH = 40;
 
-/** Width of a monospace character relative to the font size */
+/** Width of a monospace character relative to the font size. */
 const CHAR_WIDTH_RATIO = 0.6;
 
 const CARD_HEIGHT = 84;
@@ -46,18 +38,12 @@ const HEADER_WIDTH = 186;
 const CARD_PADDING = 24;
 const CARD_INSET = 6;
 
-// ==================== STATE ====================
 let spriteDataUri: string | undefined;
 let pending: PendingCard[] = [];
 let showing = false;
 let cardCounter = 0;
 
-// ==================== MODULE FUNCTIONS ====================
-/**
- * Loads the mascot sprite from the extension assets.
- *
- * @param context - The extension context
- */
+/** Loads the mascot sprite. */
 export function activate(context: vscode.ExtensionContext): void {
   try {
     const spritePath = path.join(
@@ -76,14 +62,11 @@ export function activate(context: vscode.ExtensionContext): void {
 }
 
 /**
- * Queues the mascot card for an achievement.
+ * Queues the card of an achievement.
  *
  * @param achievement - The unlocked achievement
- * @param fallback - Called instead of showing the card if the window loses
- *   focus, the active editor closes, or the card fails to render before or at
- *   the card's turn
- * @returns Whether the card was queued; false means the caller should
- *   announce the achievement another way
+ * @param fallback - Called when the queued card cannot be shown
+ * @returns Whether the card was queued
  */
 export function celebrate(
   achievement: CelebratedAchievement,
@@ -138,8 +121,7 @@ function showNext(): void {
 }
 
 /**
- * Empties the queue and announces every remaining achievement through its
- * fallback.
+ * Empties the queue, calling every fallback.
  *
  * @param next - The dequeued entry that could not be shown, if any
  */
@@ -153,8 +135,8 @@ function fallBackAll(next: PendingCard | undefined): void {
 }
 
 /**
- * Picks the position the card is attached to: on the cursor line, ending at
- * the cursor, when the cursor is on screen; the top of the viewport otherwise.
+ * Picks the position of the card: ending at the cursor when it is on screen, the
+ * top of the viewport otherwise.
  *
  * @param editor - The editor the card is drawn in
  * @param cardWidth - Width of the card in pixels
@@ -189,15 +171,13 @@ function cardAnchor(
 }
 
 /**
- * Finds the column on the cursor line where a card must start to end at the
- * cursor, or the start of the line when the text before the cursor is
- * narrower than the card.
+ * Finds the column where a card must start to end at the cursor, 0 when the text
+ * before it is narrower.
  *
  * @param editor - The editor the card is drawn in
  * @param cursor - The cursor position
  * @param width - Horizontal space the card takes, in pixels
  * @param charWidth - Estimated width of one character, in pixels
- * @returns The column to anchor the card at
  */
 function cardColumn(
   editor: vscode.TextEditor,
@@ -225,12 +205,8 @@ function isLowSurrogate(code: number): boolean {
 }
 
 /**
- * Estimates the editor line height and character width in pixels from the
- * `editor.lineHeight` and `editor.fontSize` settings, the way VS Code derives
- * the line height.
- *
- * @param editor - The editor whose settings are read
- * @returns The line height and the width of one character, in pixels
+ * Estimates the line height and character width of an editor, in pixels, from its
+ * settings.
  */
 function editorMetrics(editor: vscode.TextEditor): {
   lineHeight: number;
@@ -251,13 +227,10 @@ function editorMetrics(editor: vscode.TextEditor): {
 }
 
 /**
- * Builds the decoration `textDecoration` value that floats the card over the
- * editor text: `none` for the property itself, followed by the declarations
- * that position the pseudo-element.
+ * Builds the `textDecoration` value that floats a card over the editor text.
  *
- * @param card - The card, as returned by buildCardSvg
+ * @param card - The card
  * @param above - Whether the card goes above the anchor line
- * @returns The value for the decoration's `textDecoration` option
  */
 export function cardCss(
   card: { svg: string; width: number; height: number },
@@ -280,11 +253,11 @@ export function cardCss(
 }
 
 /**
- * Builds the animated SVG card announcing an achievement.
+ * Builds the SVG card of an achievement.
  *
  * @param achievement - The unlocked achievement
  * @param sprite - Data URI of the mascot sprite
- * @param id - Number embedded in the SVG to make each card's image distinct
+ * @param id - Number making the image of each card distinct
  * @returns The SVG markup and its size in pixels
  */
 export function buildCardSvg(

@@ -1,9 +1,4 @@
-/**
- * Achievement awarder processing module
- *
- * @module awarder
- * @author BoxBoxJason
- */
+/** Achievement announcements. */
 
 import * as vscode from "vscode";
 import { config } from "../config/config";
@@ -12,13 +7,7 @@ import Progression from "../database/model/tables/Progression";
 import { constants } from "../constants";
 import * as celebration from "../views/celebration";
 
-/**
- * Award an achievement to the user, logs and announces it with the mascot
- * card or a notification, depending on the settings
- *
- * @param {Object} achievement - The achievement to award
- * @returns {Promise<void>}
- */
+/** Logs an unlocked achievement and announces it according to the settings. */
 export async function awardAchievement(achievement: {
   id: number;
   title: string;
@@ -39,11 +28,7 @@ export async function awardAchievement(achievement: {
   logger.info(message);
 }
 
-/**
- * Shows the unlock notification with a shortcut to the achievements panel
- *
- * @param {string} message - The unlock message
- */
+/** Shows the unlock notification, with a shortcut to the achievements panel. */
 function showNotification(message: string): void {
   void vscode.window
     .showInformationMessage(`🏆 ${message}`, "Browse Achievements")

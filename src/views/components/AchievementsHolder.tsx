@@ -12,8 +12,7 @@ const AchievementHolder: React.FC<AchievementHolderProps> = ({ filters, limit })
   const [chains, setChains] = useState<AchievementChainEntry[]>([]);
   const [maxCount, setMaxCount] = useState(0);
   const [loaded, setLoaded] = useState(false);
-  // The offset belongs to the filters it was set for: new filters start
-  // back on the first page instead of a page that may no longer exist
+  // New filters start on the first page
   const [paging, setPaging] = useState({ filters, offset: 0 });
   const offset = paging.filters === filters ? paging.offset : 0;
   const latestRequestIdRef = useRef(0);

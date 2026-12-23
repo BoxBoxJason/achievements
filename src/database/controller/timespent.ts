@@ -12,21 +12,13 @@ const TIME_SPENT_CRITERIA: readonly string[] = [
   constants.criteria.TOTAL_TIME_SPENT,
 ];
 
-/**
- * Controller for the time spent counters
- */
 export namespace TimeSpentController {
-  /**
-   * Update the time spent counters from the sessions
-   * This function will update the daily, bi-monthly, monthly, yearly and total time spent counters
-   *
-   * @returns {Promise<void>}
-   */
+  /** Updates the daily, 14 day, monthly, yearly and total time spent. */
   export async function updateTimeSpentFromSessions(): Promise<void> {
     const currentDate = new Date();
     const currentDateString = currentDate.toISOString().split("T")[0];
 
-    // First day of the 14 day window, which includes today
+    // The 14 day window includes today
     const twoWeeksStart = new Date(
       currentDate.getTime() - 13 * 24 * 60 * 60 * 1000,
     );
@@ -77,12 +69,7 @@ export namespace TimeSpentController {
     logger.debug("JOB: Time spent counters updated");
   }
 
-  /**
-   * Get the time spent counters
-   * This function will return the daily, bi-monthly, monthly, yearly and total time spent counters
-   *
-   * @returns { [key: string]: number } - The time spent counters
-   */
+  /** Reads the time spent counters from progression values by name. */
   export function getTimeSpent(progressions: { [key: string]: number }): {
     [key: string]: number;
   } {
@@ -92,9 +79,7 @@ export namespace TimeSpentController {
   }
 
   /**
-   * Update the connection streak
-   *
-   * @returns {Promise<void>}
+   * Updates the connection streak, once per day.
    *
    * @see _proofs/Proofs/Database/Time/Streak.lean
    */
@@ -102,7 +87,6 @@ export namespace TimeSpentController {
     const currentDate = new Date();
     const currentDateString = currentDate.toISOString().split("T")[0];
 
-    // Check if we already updated the streak today
     const lastStreakDateProgressions = await Progression.getProgressions({
       name: constants.criteria.LAST_STREAK_DATE,
     });
@@ -112,7 +96,6 @@ export namespace TimeSpentController {
       return;
     }
 
-    // Get today's session
     const todaySession = await DailySession.getOrCreate(currentDateString);
     if (todaySession.duration <= 0) {
       return;
@@ -127,25 +110,20 @@ export namespace TimeSpentController {
       ? Number.parseInt(String(currentStreakProgression.value)) || 0
       : 0;
 
-    // Counted from the sessions: a day recorded without a call to this
-    // function (at shutdown) neither is lost nor hides a gap
     const newStreak =
       await DailySession.countConsecutiveDays(currentDateString);
 
-    // Update current streak
     await ProgressionController.updateProgression(
       constants.criteria.CURRENT_CONNECTION_STREAK,
       newStreak,
     );
 
-    // Update max streak
     await ProgressionController.updateProgression(
       constants.criteria.MAX_CONNECTION_STREAK,
       Math.max(newStreak, currentStreak),
       true,
     );
 
-    // Update last streak date
     await ProgressionController.updateProgression(
       constants.criteria.LAST_STREAK_DATE,
       currentDateString,

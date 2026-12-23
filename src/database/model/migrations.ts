@@ -1,26 +1,11 @@
-/**
- * Migrations for the database schema, contains the initial schema and any future migrations.
- * Tables are defined here
- *
- * @module migrations
- * @requires sql.js
- * @see logger
- *
- * @author BoxBoxJason
- */
+/** Schema of the database and its migrations. */
 import { Database } from "sql.js";
 import logger from "../../utils/logger";
 
-// ==================== MODULE FUNCTIONS ====================
-
 /**
- * Checks whether a table has a given column
+ * Whether a table has a column.
  *
- * @param {Database} db - The database to inspect
- * @param {string} table - The table name (trusted, not user input)
- * @param {string} column - The column name
- *
- * @returns {boolean} - True if the column exists
+ * @param table - The table name, inserted in the query as is
  */
 export function hasColumn(
   db: Database,
@@ -35,26 +20,18 @@ export function hasColumn(
   return res[0].values.some((row) => row[nameIndex] === column);
 }
 
-/**
- * Key of the meta row holding the fingerprint of the seeded catalog
- * (default progressions and achievements), see db_init.activate
- */
+/** Key of the meta row holding the fingerprint of the seeded catalog. */
 export const SEED_FINGERPRINT_KEY = "seed_fingerprint";
 
 /**
- * Triggers deleting the seeded catalog fingerprint on any write to the
- * catalog tables. Updates of achieved, achievedAt and progression values do
- * not fire them.
- *
- * The fingerprint is read by other versions of the extension sharing the
- * database, not by this one.
- *
- * @returns {{ [name: string]: string }} - CREATE TRIGGER statements, by name
+ * Builds the CREATE TRIGGER statements, by name, deleting the seeded catalog
+ * fingerprint on writes to the catalog tables. Only other versions of the
+ * extension read it.
  */
 function catalogWriteTriggers(): { [name: string]: string } {
   const forget = `DELETE FROM meta WHERE key = '${SEED_FINGERPRINT_KEY}';`;
   const watched: [string, string, string][] = [
-    // [table, short name, watched update columns]
+    // Table, short name, watched update columns
     [
       "achievements",
       "achievements",
@@ -177,12 +154,7 @@ const MIGRATIONS: { description: string; up: (db: Database) => void }[] = [
   },
 ];
 
-/**
- * Reads the schema version of a database.
- *
- * @param db - The database
- * @returns The version, 0 when the schema was never created
- */
+/** Reads the schema version of a database, 0 when it has no schema. */
 function schemaVersion(db: Database): number {
   try {
     const version = db.exec("SELECT MAX(version) FROM schema_version")[0]
@@ -197,10 +169,7 @@ function schemaVersion(db: Database): number {
 }
 
 /**
- * Upgrades a database to the latest schema version. A database written by a
- * newer version of the extension is left as is.
- *
- * @param db - The database
+ * Upgrades a database to the latest schema version. A newer one is left as is.
  *
  * @see _proofs/Proofs/Database/Migrations/Upgrade.lean
  */

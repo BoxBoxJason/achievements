@@ -1,8 +1,4 @@
-/**
- * constants module stores the shared constants for the achievements extension
- *
- * @author BoxBoxJason
- */
+/** Constants shared by the extension and the webview. */
 
 /** Tracked languages, with the extensions of their files. */
 const LANGUAGE_EXTENSIONS: Record<string, string[]> = {
@@ -45,13 +41,8 @@ const LANGUAGE_EXTENSIONS: Record<string, string[]> = {
   assembly: [".asm", ".a51"],
 };
 
-/**
- * Constants for the achievements extension
- *
- * @namespace constants
- */
+/** Shared constants. */
 export namespace constants {
-  //////////////////////// CATEGORIES ////////////////////////
   export const enum category {
     FILES = "files",
     GIT = "git",
@@ -59,92 +50,58 @@ export namespace constants {
     VSCODE = "vscode",
   }
 
-  //////////////////////// CRITERIAS ////////////////////////
   export enum criteria {
-    // Lines of code
     LINES_OF_CODE = "linesOfCodeCount",
-    // Lines of code per language
     LINES_OF_CODE_LANGUAGE = "linesOfCodeCount_%s",
-    // Lines of comment
     LINES_OF_COMMENTS = "linesOfCommentsCount",
-    // Number of pastes
     NUMBER_OF_PASTES = "pastesCount",
-    // Pastes into several cursors at once
     MULTI_CURSOR_PASTES = "multiCursorPastesCount",
-    // Errors fixed
     ERRORS_FIXED = "errorsFixedCount",
-    // Directory created
     DIRECTORY_CREATED = "directoryCreatedCount",
-    // Files created
     FILES_CREATED = "filesCreatedCount",
-    // Files created per language
     FILES_CREATED_LANGUAGE = "filesCreatedCount_%s",
-    // Resource deleted
     RESOURCE_DELETED = "resourceDeletedCount",
-    // Files renamed
     FILES_RENAMED = "filesRenamedCount",
-    // Number of commits
     COMMITS = "commitsCount",
     BRANCHES_CREATED = "branchesCreatedCount",
     MERGES_AND_REBASES = "mergesAndRebasesCount",
     AMENDS = "amendsCount",
     WORKTREES_CREATED = "worktreesCreatedCount",
 
-    // Connection streak
     CURRENT_CONNECTION_STREAK = "currentConnectionStreak",
     MAX_CONNECTION_STREAK = "maxConnectionStreak",
     LAST_STREAK_DATE = "lastStreakDate",
     PUSHES = "pushesCount",
-    // Opened tabs
     NUMBER_OF_SIMULTANEOUS_TABS = "simultaneousTabsCount",
-    // Opened editor groups (split editors)
     NUMBER_OF_SIMULTANEOUS_EDITOR_GROUPS = "simultaneousEditorGroupsCount",
-    // Multi-cursor editing sessions
     MULTI_CURSOR_SESSIONS = "multiCursorSessionsCount",
-    // Terminals opened
     TERMINALS_OPENED = "terminalsOpenedCount",
-    // Coding sessions started late at night (local time)
+    // Local time
     NIGHT_OWL_SESSIONS = "nightOwlSessionsCount",
     LAST_NIGHT_OWL_DATE = "lastNightOwlDate",
-    // Coding sessions started early in the morning (local time)
+    // Local time
     EARLY_BIRD_SESSIONS = "earlyBirdSessionsCount",
     LAST_EARLY_BIRD_DATE = "lastEarlyBirdDate",
-    // Opened workspace folders (multi-root workspaces)
     NUMBER_OF_SIMULTANEOUS_WORKSPACE_FOLDERS = "simultaneousWorkspaceFoldersCount",
-    // Time spent connected to a remote / container development window
     REMOTE_TIME_SPENT = "remoteTimeSpentCount",
-    // Time spent (daily)
     DAILY_TIME_SPENT = "dailyTimeSpentCount",
-    // Time spent (bi-monthly)
     TWO_WEEKS_TIME_SPENT = "twoWeeksTimeSpentCount",
-    // Time spent (monthly)
     MONTHLY_TIME_SPENT = "monthlyTimeSpentCount",
-    // Time spent (yearly)
     YEARLY_TIME_SPENT = "yearlyTimeSpentCount",
-    // Time spent (total)
     TOTAL_TIME_SPENT = "totalTimeSpentCount",
-    // Extensions installed
     EXTENSIONS_INSTALLED = "extensionsInstalledCount",
-    // Outdated extensions
     EXTENSIONS_OUTDATED = "extensionsOutdatedCount",
-    // Themes installed
     THEMES_INSTALLED = "themesInstalledCount",
-    // Theme changed
     THEME_CHANGED = "themeChangedCount",
-    // Debugger sessions started
     DEBUGGER_SESSIONS = "debuggerSessionsCount",
-    // Breakpoints created
     BREAKPOINTS = "breakpointsCount",
-    // VSCode tasks commands executed
+    // VS Code tasks run, failed (exit code != 0) and successful (exit code == 0)
     TERMINAL_TASKS = "taskCommandsCount",
-    // VSCode tasks commands failed (exit code != 0)
     FAILED_TERMINAL_TASKS = "failedTaskCommandsCount",
-    // VSCode tasks commands successful (exit code == 0)
     SUCCESSFUL_TERMINAL_TASKS = "successfulTaskCommandsCount",
     EXP = "expCount",
   }
 
-  //////////////////////// LABELS ////////////////////////
   export const labels = {
     LINES_OF_CODE: "lines of code",
     LINES_OF_COMMENTS: "lines of comments",

@@ -1,20 +1,12 @@
-/**
- * SQLite casts, ordering and LIKE matching reproduced in JavaScript.
- *
- * @module sqlite
- * @author BoxBoxJason
- */
+/** SQLite casts, ordering and LIKE matching reproduced in JavaScript. */
 
-// Longest prefix of a text that SQLite reads as an integer / a real number
+// Longest prefix SQLite reads as an integer, as a real number
 const INTEGER_PREFIX = /^\s*[+-]?\d+/;
 const REAL_PREFIX = /^\s*[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?/;
 
 /**
- * `CAST(value AS INTEGER)` of a stored text value: its longest integer
- * prefix, 0 when there is none ("12abc" is 12, "3.7" is 3, "" is 0).
- *
- * @param {string} value - The stored value
- * @returns {number} - The integer
+ * `CAST(value AS INTEGER)`: the longest integer prefix, 0 without one ("12abc" is
+ * 12, "3.7" is 3).
  */
 export function castInteger(value: string): number {
   const match = INTEGER_PREFIX.exec(value);
@@ -22,27 +14,22 @@ export function castInteger(value: string): number {
 }
 
 /**
- * `CAST(value AS REAL)` of a stored text value: its longest real number
- * prefix, 0 when there is none ("1e3" is 1000, "12abc" is 12, "" is 0).
- *
- * @param {string} value - The stored value
- * @returns {number} - The real number
+ * `CAST(value AS REAL)`: the longest real number prefix, 0 without one ("1e3" is
+ * 1000).
  */
 export function castReal(value: string): number {
   const match = REAL_PREFIX.exec(value);
   return match ? Number.parseFloat(match[0]) : 0;
 }
 
-/** A value as SQLite orders it */
+/** A value SQLite can order. */
 export type SqlOrderable = number | string | boolean | null | undefined;
 
 /**
- * Compare two values the way `ORDER BY` does: NULL first, then numbers
- * (booleans are stored as 0 / 1), then texts in binary order.
+ * Compares two values like `ORDER BY`: NULL, then numbers and booleans, then texts
+ * in binary order.
  *
- * @param {SqlOrderable} a - The first value
- * @param {SqlOrderable} b - The second value
- * @returns {number} - Negative, zero or positive, as Array.prototype.sort expects
+ * @returns Negative, zero or positive
  *
  * @see _proofs/Proofs/Utils/Ordering.lean
  */
@@ -60,17 +47,13 @@ export function compareValues(a: SqlOrderable, b: SqlOrderable): number {
   if (rankA === 1) {
     return Number(a) - Number(b);
   }
-  // SQLite compares the UTF-8 bytes, `<` would compare UTF-16 code units
+  // UTF-8 bytes, `<` compares UTF-16 code units
   return Buffer.compare(Buffer.from(a as string), Buffer.from(b as string));
 }
 
 /**
- * Matcher for `LOWER(column) LIKE '%' || LOWER(search) || '%'`: a case
- * insensitive substring search where `%` in the search matches any text and
- * `_` any single character.
- *
- * @param {string} search - The searched text
- * @returns {(text: string) => boolean} - Whether a text matches
+ * Builds a matcher for `LOWER(column) LIKE '%' || LOWER(search) || '%'`, where `%`
+ * matches any text and `_` any character.
  */
 export function containsLike(search: string): (text: string) => boolean {
   const body = [...search.toLowerCase()]

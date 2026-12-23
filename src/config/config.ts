@@ -1,20 +1,14 @@
-/**
- * Config manager module for achievements extension
- *
- * @namespace config
- * @author BoxBoxJason
- */
+/** Extension settings. */
 
 import path from "path";
 import logger from "../utils/logger";
 import * as vscode from "vscode";
 import { webview } from "../views/viewconst";
 
-// ==================== TYPES ====================
-// How an unlocked achievement is announced
+/** How an unlocked achievement is announced. */
 export type CelebrationStyle = "mascot" | "notification";
 
-// Config interface, defines the structure of the config object, always json serializable
+/** Settings of the extension, JSON serializable. */
 export interface Config {
   enabled: boolean;
   logLevel: string;
@@ -35,33 +29,11 @@ export interface Config {
   };
 }
 
-// ==================== VARIABLES ====================
 let defaultLogDir = "";
 
-// ==================== MODULE FUNCTIONS ====================
-/**
- * config module functions
- * @namespace config
- *
- * @function activate - Initializes the config module
- * @function saveConfig - Saves the config object to the config file
- * @function getConfig - Returns the config object
- * @function enableExtension - Enables or disables the extension
- * @function setLogLevel - Sets the log level
- * @function setLogDirectory - Sets the log directory
- * @function openConfiguration - Opens the configuration file
- * @function toggleNotifications - Toggles the notifications
- */
+/** Settings module. */
 export namespace config {
-  /**
-   * Initializes the config module
-   *
-   * @memberof config
-   * @function activate
-   *
-   * @param context - The extension context
-   * @returns {void}
-   */
+  /** Applies the log settings and prompts for a username when none is set. */
   export function activate(context: vscode.ExtensionContext): void {
     defaultLogDir = path.join(context.globalStorageUri.fsPath, "logs");
 
@@ -71,20 +43,12 @@ export namespace config {
       logger.setLogDir(defaultLogDir);
     }
 
-    // Prompt the user to set an username if it is the default one
     if (config.username === webview.DEFAULT_USER) {
       void handleSetUsername();
     }
   }
 
-  /**
-   * Prompts the user to set their username
-   *
-   * @memberof config
-   * @function handleSetUsername
-   *
-   * @returns {void}
-   */
+  /** Prompts the user for a username. */
   async function handleSetUsername() {
     const selection = await vscode.window.showInformationMessage(
       "For a better experience, please set your username",
@@ -107,10 +71,8 @@ export namespace config {
   }
 
   /**
-   * Resolves the log directory setting, without touching the disk or the setting.
-   *
-   * @param directory - The setting value
-   * @returns The directory, or the default one when it is not an absolute path
+   * Resolves the log directory setting, the default one when it is not an absolute
+   * path.
    */
   function resolveLogDirectory(directory: string): string {
     const trimmed = directory.trim();
@@ -118,13 +80,9 @@ export namespace config {
   }
 
   /**
-   * Returns the config object as a readonly object
+   * Returns the settings.
    *
-   * @memberof config
-   * @function getConfig
-   *
-   * @returns {Readonly<Config>} - The config object
-   * @throws {Error} - If the module has not been initialized
+   * @throws If the module has not been initialized
    */
   export function getConfig(): Readonly<Config> {
     const extensionRawConfig =
@@ -169,14 +127,9 @@ export namespace config {
   }
 
   /**
-   * Enables or disables the extension
+   * Toggles whether the extension is enabled.
    *
-   * @memberof config
-   * @function enableExtension
-   *
-   * @param {boolean} enabled - Whether to enable or disable the extension
-   * @returns {void}
-   * @throws {Error} - If the module has not been initialized
+   * @throws If the module has not been initialized
    */
   export function enableExtension(): void {
     const config = getConfig();
@@ -190,55 +143,33 @@ export namespace config {
   }
 
   /**
-   * Returns whether the notifications are enabled
+   * Whether notifications are enabled.
    *
-   * @memberof config
-   * @function notificationsEnabled
-   *
-   * @returns {boolean} - Whether the notifications are enabled
-   * @throws {Error} - If the module has not been initialized
+   * @throws If the module has not been initialized
    */
   export function notificationsEnabled(): boolean {
     return getConfig().notifications;
   }
 
-  /**
-   * Returns how unlocked achievements are announced
-   *
-   * @memberof config
-   * @function getCelebrationStyle
-   *
-   * @returns {CelebrationStyle} - The celebration style
-   */
+  /** Returns how unlocked achievements are announced. */
   export function getCelebrationStyle(): CelebrationStyle {
     return getConfig().celebrationStyle;
   }
 
   /**
-   * Returns whether checking for outdated extensions against the VS
-   * Marketplace is enabled. This is opt-in and separate from
-   * `listeners.extensions`, since it makes a network request that sends the
-   * user's installed extension IDs to a third-party server.
+   * Whether the installed extension ids may be sent to the VS Marketplace to find the
+   * outdated ones.
    *
-   * @memberof config
-   * @function checkOutdatedExtensionsEnabled
-   *
-   * @returns {boolean} - Whether the outdated extensions check is enabled
-   * @throws {Error} - If the module has not been initialized
+   * @throws If the module has not been initialized
    */
   export function checkOutdatedExtensionsEnabled(): boolean {
     return getConfig().checkOutdatedExtensions;
   }
 
   /**
-   * Sets the username
+   * Sets the username.
    *
-   * @memberof config
-   * @function setUsername
-   *
-   * @param {string} username - The username
-   * @returns {void}
-   * @throws {Error} - If the username is empty
+   * @throws If the username is empty
    */
   export function setUsername(username: string): void {
     username = username.trim();
@@ -251,13 +182,9 @@ export namespace config {
   }
 
   /**
-   * Returns the username
+   * Returns the username.
    *
-   * @memberof config
-   * @function getUsername
-   *
-   * @returns {string} - The username
-   * @throws {Error} - If the module has not been initialized
+   * @throws If the module has not been initialized
    */
   export function getUsername(): string {
     return getConfig().username;

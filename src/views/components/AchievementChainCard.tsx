@@ -7,13 +7,15 @@ import { PostMessage } from '../icons';
 import { webview } from '../viewconst';
 import { formatUnlockDate } from '../format';
 
-// A tier chain as sent by the extension, with the completion ratio of its
-// current tier (null once every tier is achieved)
+/**
+ * A tier chain with the completion ratio of its current tier, null once every tier
+ * is unlocked.
+ */
 export type AchievementChainEntry = AchievementChainRow & {
   progress: number | null;
 };
 
-// Above this many tiers, one pip per tier no longer fits on a card
+/** Number of tiers above which the card shows no pips. */
 const MAX_TIER_PIPS = 20;
 
 const getImageUris = (): Record<string, string> => window.imageUris || {};
@@ -87,8 +89,7 @@ const TierList: React.FC<{ tiers: AchievementRow[] | null; currentId: number }> 
 }) => {
   const listRef = useRef<HTMLOListElement>(null);
 
-  // Long chains: start the list at the tier currently worked on, keeping
-  // the last unlocked ones in view above it
+  // Scroll to the current tier
   useEffect(() => {
     const list = listRef.current;
     const current = list?.querySelector<HTMLElement>('[data-current="true"]');
@@ -157,7 +158,7 @@ const AchievementChainCard: React.FC<{ entry: AchievementChainEntry }> = ({ entr
   const [expanded, setExpanded] = useState(false);
   const [tiers, setTiers] = useState<AchievementRow[] | null>(null);
 
-  // (Re)load the tiers while expanded, and again whenever a tier gets unlocked
+  // Load the tiers when expanded and when one is unlocked
   useEffect(() => {
     if (!expanded) {
       return;

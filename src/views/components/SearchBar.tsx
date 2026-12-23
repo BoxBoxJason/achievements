@@ -8,7 +8,7 @@ interface SearchBarProps {
   setLimit: React.Dispatch<React.SetStateAction<number>>;
 }
 
-// Status filter of a tier chain, see AchievementChainStatus
+/** Values of AchievementChainStatus. */
 const STATUS_OPTIONS: ReadonlyArray<{ value: string | undefined; label: string }> = [
   { value: undefined, label: 'All' },
   { value: 'unlocked', label: 'Unlocked' },
@@ -16,7 +16,7 @@ const STATUS_OPTIONS: ReadonlyArray<{ value: string | undefined; label: string }
   { value: 'completed', label: 'Completed' },
 ];
 
-// Display names of CHAIN_SORT_KEYS (Achievement.ts)
+/** Values of CHAIN_SORT_KEYS. */
 const SORT_OPTIONS: ReadonlyArray<{ value: string; label: string }> = [
   { value: 'achieved', label: 'Progress' },
   { value: 'achievedAt', label: 'Last unlocked' },

@@ -1,8 +1,4 @@
-/**
- * Logger module for achievements
- * @author BoxBoxJason
- * @date 2024-11-13
- */
+/** Logger writing to the output channel and a file. */
 
 import * as fs from "fs";
 import * as path from "path";
@@ -10,7 +6,6 @@ import * as vscode from "vscode";
 import { config } from "../config/config";
 
 export namespace logger {
-  // Log levels
   export const LOG_LEVELS = {
     DEBUG: 0,
     INFO: 1,
@@ -27,28 +22,17 @@ export namespace logger {
     FATAL: "FATAL",
   } as const;
 
-  // Log levels in order
   const logLevels = ["DEBUG", "INFO", "WARN", "ERROR", "FATAL"];
 
-  // Default log level is INFO
   let logLevel = 1;
 
-  // File logging settings
   const LOG_FILENAME = "extension.log";
   let logFilePath = path.join(__dirname, LOG_FILENAME);
   const maxFileSizeBytes = 15 * 1024 * 1024; // 15 MB
   const outputChannel = vscode.window.createOutputChannel("Achievements Logs");
   let ensuredLogDir: string | undefined;
 
-  /**
-   * Sets the log level for the logger
-   *
-   * @memberof logger
-   * @function setLogLevel
-   *
-   * @param level the log level to set
-   * @returns void
-   */
+  /** Sets the lowest level logged. */
   export function setLogLevel(level: string) {
     if (logLevels.includes(level)) {
       logLevel = logLevels.indexOf(level.toUpperCase());
@@ -58,13 +42,10 @@ export namespace logger {
   }
 
   /**
-   * Sets the log directory for the logger
+   * Sets the directory of the log file, unchanged when it cannot be created.
    *
-   * @memberof logger
-   * @function setLogDir
-   *
-   * @param directory the directory to set
-   * @returns whether the directory is usable
+   * @param directory - The directory
+   * @returns Whether the directory is usable
    */
   export function setLogDir(directory: string): boolean {
     try {
@@ -73,9 +54,6 @@ export namespace logger {
       ensuredLogDir = directory;
       return true;
     } catch (error) {
-      // Called during activation, before any command is registered: an
-      // unwritable directory must not take the whole extension down, file
-      // logging simply stays where it was and the output channel still works.
       outputChannel.appendLine(
         `${LOG_LEVELS_SLUG.ERROR}: Failed to use log directory ${directory}: ${
           (error as Error).message
@@ -85,79 +63,35 @@ export namespace logger {
     return false;
   }
 
-  /**
-   * Logs a debug message (if log level allows)
-   *
-   * @memberof logger
-   * @function debug
-   *
-   * @param {any[]} args - The message to log
-   * @returns void
-   */
+  /** Logs a debug message. */
   export function debug(...args: unknown[]) {
     if (logLevel <= LOG_LEVELS.DEBUG) {
       logMessage(LOG_LEVELS_SLUG.DEBUG, ...args);
     }
   }
 
-  /**
-   * Logs an info message (if log level allows)
-   *
-   * @memberof logger
-   * @function info
-   *
-   * @param {any[]} args - The message to log
-   * @returns void
-   */
+  /** Logs an info message. */
   export function info(...args: unknown[]) {
     if (logLevel <= LOG_LEVELS.INFO) {
       logMessage(LOG_LEVELS_SLUG.INFO, ...args);
     }
   }
 
-  /**
-   * Logs a warning message (if log level allows)
-   *
-   * @memberof logger
-   * @function warn
-   *
-   * @param {any[]} args - The message to log
-   * @returns void
-   */
+  /** Logs a warning. */
   export function warn(...args: unknown[]) {
     if (logLevel <= LOG_LEVELS.WARN) {
       logMessage(LOG_LEVELS_SLUG.WARN, ...args);
     }
   }
 
-  /**
-   * Logs an error message (if log level allows). Does not surface a UI
-   * notification: most errors logged this way are internal failures the
-   * user cannot act on. Use `showError` for the rare user-actionable case.
-   *
-   * @memberof logger
-   * @function error
-   *
-   * @param {any[]} args - The message to log
-   * @returns void
-   */
+  /** Logs an error. */
   export function error(...args: unknown[]) {
     if (logLevel <= LOG_LEVELS.ERROR) {
       logMessage(LOG_LEVELS_SLUG.ERROR, ...args);
     }
   }
 
-  /**
-   * Logs an error message and, if notifications are enabled, surfaces it as
-   * an error notification. Reserve this for errors the user genuinely needs
-   * to see and can act on.
-   *
-   * @memberof logger
-   * @function showError
-   *
-   * @param {any[]} args - The message to log and display
-   * @returns void
-   */
+  /** Logs an error and shows it as a notification, if they are enabled. */
   export function showError(...args: unknown[]) {
     if (logLevel <= LOG_LEVELS.ERROR) {
       logMessage(LOG_LEVELS_SLUG.ERROR, ...args);
@@ -167,16 +101,7 @@ export namespace logger {
     }
   }
 
-  /**
-   * Logs a message to the console, file, and output channel
-   *
-   * @memberof logger
-   * @function logMessage
-   *
-   * @param {string} level - The log level
-   * @param {any[]} args - The message to log
-   * @returns void
-   */
+  /** Writes a message to every output. */
   function logMessage(level: string, ...args: unknown[]) {
     const timestamp = getFormattedTime();
     const logMessage = `ACHIEVEMENTS ${timestamp}: ${level}: ${args
@@ -187,15 +112,7 @@ export namespace logger {
     logToFile(logMessage);
   }
 
-  /**
-   * Formats an argument for logging
-   *
-   * @memberof logger
-   * @function formatArg
-   *
-   * @param {any}
-   * @returns {string} the formatted argument
-   */
+  /** Formats an argument as text. */
   function formatArg(arg: unknown): string {
     if (typeof arg === "object") {
       try {
@@ -207,15 +124,7 @@ export namespace logger {
     return String(arg);
   }
 
-  /**
-   * Logs a message to a file and rotates the log if necessary
-   *
-   * @memberof logger
-   * @function logToFile
-   *
-   * @param {string} message - The message to log
-   * @returns void
-   */
+  /** Appends a message to the log file, rotating it when needed. */
   function logToFile(message: string) {
     try {
       const logDir = path.dirname(logFilePath);
@@ -240,14 +149,7 @@ export namespace logger {
     }
   }
 
-  /**
-   * Rotates the log file by renaming it with a timestamp
-   *
-   * @memberof logger
-   * @function rotateLogFile
-   *
-   * @returns void
-   */
+  /** Renames the log file with a timestamp. */
   function rotateLogFile() {
     if (!fs.existsSync(logFilePath)) {
       return;
@@ -272,14 +174,7 @@ export namespace logger {
     }
   }
 
-  /**
-   * Returns the current time in a formatted string
-   *
-   * @memberof logger
-   * @function getFormattedTime
-   *
-   * @returns {string} the formatted time
-   */
+  /** Returns the current time as text. */
   function getFormattedTime(): string {
     const date = new Date();
     return date.toISOString().replace("T", " ").slice(0, 19);

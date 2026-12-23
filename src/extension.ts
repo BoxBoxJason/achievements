@@ -1,8 +1,4 @@
-/**
- * Achievements extension for Visual Studio Code main file
- *
- * @author BoxBoxJason
- */
+/** Extension entry point. */
 import * as vscode from "vscode";
 import { db_model } from "./database/model/model";
 import { ProgressionController } from "./database/controller/progressions";
@@ -20,15 +16,11 @@ import { debugListeners } from "./listeners/debug";
 import { shortcutsListeners } from "./listeners/shortcuts";
 import logger from "./utils/logger";
 
-/**
- * Show UI warning and status bar when running in read-only mode.
- * Exported so tests can call it directly.
- */
+/** Shows the read-only warning and status bar item. */
 export function showReadOnlyUI(context: vscode.ExtensionContext): void {
   const message =
     "Achievements: Running in read-only mode because another VS Code instance is using the database. Achievements won't be tracked.";
 
-  // Show a persistent warning with an action to open settings
   void (async () => {
     try {
       const selection = await vscode.window.showWarningMessage(
@@ -46,7 +38,6 @@ export function showReadOnlyUI(context: vscode.ExtensionContext): void {
     }
   })();
 
-  // Add a status bar item to make the state visible at all times
   try {
     const statusBarItem = vscode.window.createStatusBarItem(
       vscode.StatusBarAlignment.Left,
@@ -57,36 +48,26 @@ export function showReadOnlyUI(context: vscode.ExtensionContext): void {
     statusBarItem.show();
     context.subscriptions.push(statusBarItem);
   } catch (err) {
-    // createStatusBarItem might not be available in some test environments
-    // ignore errors to avoid crashing activation
     logger.error("Could not create status bar item for readonly UI: " + err);
   }
 }
 
-// This method is called when your extension is activated
-// Your extension is activated the very first time the command is executed
-/** @see _proofs/Proofs/Activation.lean */
+// Activates the extension.
+// 
+// @see _proofs/Proofs/Activation.lean
 export async function activate(context: vscode.ExtensionContext) {
-  // ==================== CONFIG ====================
   config.activate(context);
   const configuration = config.getConfig();
   celebration.activate(context);
 
-  // ==================== COMMANDS ====================
-  // Registered before any asynchronous work: a command registered later would
-  // be missing entirely ("command 'achievements.show' not found") if anything
-  // below it threw, so nothing that can fail may run first.
+  // Must stay before anything that can fail
   registerCommands(context);
 
-  // ==================== DATABASE ====================
-  // hasWriteAccess will be false if another instance has the lock
   let hasWriteAccess = false;
   if (configuration.enabled) {
     try {
       hasWriteAccess = await db_model.activate(context);
     } catch (err) {
-      // The database is unusable, but the commands stay registered so the
-      // user can still reach the settings and see what went wrong.
       logger.showError(
         `Achievements: Failed to start the database, achievements will not be tracked: ${
           (err as Error).message
@@ -100,26 +81,15 @@ export async function activate(context: vscode.ExtensionContext) {
     await ProgressionController.unlockCompletedAchievements();
   }
 
-  // ==================== LISTENERS ====================
-  // Only activate listeners if we have write access (not in readonly mode)
-  // and we're not in test mode
   if (context.extensionMode !== vscode.ExtensionMode.Test && hasWriteAccess) {
     await activateListeners(context);
   } else if (configuration.enabled && !hasWriteAccess) {
-    // If we don't have write access, show a UI warning and keep listeners disabled
     showReadOnlyUI(context);
   }
 }
 
-/**
- * Register every command contributed in package.json, plus the status bar
- * entry. Synchronous and free of failure paths on purpose: see activate().
- *
- * Warning, do not forget to add each command to the package.json file AND to
- * the subscriptions array
- */
+/** Registers the commands of package.json and the status bar item. Must not throw. */
 function registerCommands(context: vscode.ExtensionContext): void {
-  // Enable command
   const enableCommand = vscode.commands.registerCommand(
     "achievements.enable",
     () => {
@@ -128,7 +98,6 @@ function registerCommands(context: vscode.ExtensionContext): void {
   );
   context.subscriptions.push(enableCommand);
 
-  // Settings command
   const configurationCommand = vscode.commands.registerCommand(
     "achievements.settings",
     () => {
@@ -140,7 +109,6 @@ function registerCommands(context: vscode.ExtensionContext): void {
   );
   context.subscriptions.push(configurationCommand);
 
-  // Show achievements command, creates a webview panel
   let currentPanel: vscode.WebviewPanel | undefined = undefined;
   const showAchievementsCommand = vscode.commands.registerCommand(
     "achievements.show",
@@ -149,13 +117,10 @@ function registerCommands(context: vscode.ExtensionContext): void {
         ? vscode.window.activeTextEditor.viewColumn
         : undefined;
       if (currentPanel) {
-        // If we already have a panel, show it in the target column
         currentPanel.reveal(columnToShowIn);
       } else {
-        // Otherwise, create a new panel
         currentPanel = AchievementsWebview.setupAchievementsPanel(context);
 
-        // Reset when the current panel is closed
         currentPanel.onDidDispose(
           () => {
             currentPanel = undefined;
@@ -168,19 +133,13 @@ function registerCommands(context: vscode.ExtensionContext): void {
   );
   context.subscriptions.push(showAchievementsCommand);
 
-  // Status bar quick menu
-  // Skipped in test mode: the test suite registers it directly against a
-  // mock context, which would collide with this real registration.
+  // The tests register it on a mock context
   if (context.extensionMode !== vscode.ExtensionMode.Test) {
     registerAchievementsStatusBar(context);
   }
 }
 
-/**
- * Activate every event listener. Each one is isolated: a listener that throws
- * (a VS Code API it relies on being unavailable, for instance) is reported and
- * skipped instead of taking the remaining listeners down with it.
- */
+/** Activates every listener. One that throws is reported and skipped. */
 async function activateListeners(
   context: vscode.ExtensionContext,
 ): Promise<void> {
@@ -207,7 +166,7 @@ async function activateListeners(
   }
 }
 
-// This method is called when your extension is deactivated
+/** Deactivates the extension. */
 export async function deactivate() {
   await timeListeners.deactivate();
   await db_model.deactivate();

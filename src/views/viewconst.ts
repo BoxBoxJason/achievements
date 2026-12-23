@@ -28,12 +28,12 @@ function languageIcons(kind: "speaker" | "creator"): IconSet {
 
 export namespace webview {
   export enum commands {
-    // Responses sent from the extension to the webview
+    // Extension to webview
     DISPLAY_ACHIEVEMENT_CHAINS = "achievement-chains-display",
     DISPLAY_ACHIEVEMENT_CHAIN_TIERS = "achievement-chain-tiers-display",
     DISPLAY_ACHIEVEMENTS_FILTERS = "achievements-set-filters",
     SET_PROFILE = "profile-set",
-    // Requests sent from the webview to the extension
+    // Webview to extension
     RETRIEVE_ACHIEVEMENT_CHAINS = "achievement-chains-select",
     RETRIEVE_ACHIEVEMENT_CHAIN_TIERS = "achievement-chain-tiers-select",
     RETRIEVE_ACHIEVEMENTS_FILTERS = "achievements-select-filters",
