@@ -727,22 +727,6 @@ export namespace db_lock {
   }
 
   /**
-   * Check if a database file is currently locked.
-   * Useful for testing and diagnostics.
-   *
-   * @param dbPath - The database file path
-   * @returns Promise<boolean> - true if locked
-   */
-  export async function checkLock(dbPath: string): Promise<boolean> {
-    const metadata = readLockFile(getLockFilePath(dbPath));
-    if (!metadata) {
-      return false;
-    }
-    // A lock whose timestamp is older than the stale threshold is not live
-    return now() - metadata.lockTime <= LOCK_STALE_THRESHOLD_MS;
-  }
-
-  /**
    * Force reset the readonly state. Used primarily for testing.
    * @internal
    */

@@ -189,17 +189,6 @@ suite("Database Lock Test Suite", () => {
     // The important thing is that the lock is released
   });
 
-  test("checkLock should return false when not locked", async () => {
-    const isLocked = await db_lock.checkLock(testDbPath);
-    assert.strictEqual(isLocked, false, "Should not be locked initially");
-  });
-
-  test("checkLock should return true when locked", async () => {
-    await db_lock.acquireLock(testDbPath);
-    const isLocked = await db_lock.checkLock(testDbPath);
-    assert.strictEqual(isLocked, true, "Should be locked after acquiring");
-  });
-
   test("second lock attempt should fail and set readonly mode", async () => {
     const lockPath = db_lock.getLockFilePath(testDbPath);
 

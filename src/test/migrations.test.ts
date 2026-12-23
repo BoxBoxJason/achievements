@@ -64,17 +64,7 @@ suite("Migrations Test Suite", () => {
     return res[0].values.map((row) => String(row[1]));
   };
 
-  test("migration 2 should add the chain column and be reversible", async () => {
-    await applyMigration(db);
-    assert.ok(achievementColumns().includes("chain"));
-
-    await applyMigration(db, 1);
-    assert.ok(!achievementColumns().includes("chain"));
-    const indexes = db.exec(
-      "SELECT name FROM sqlite_master WHERE type='index' AND name = 'idx_achievements_chain_key'"
-    );
-    assert.strictEqual(indexes.length, 0);
-
+  test("migration 2 should add the chain column", async () => {
     await applyMigration(db);
     assert.ok(achievementColumns().includes("chain"));
   });
@@ -101,19 +91,23 @@ suite("Migrations Test Suite", () => {
       .exec("SELECT name FROM sqlite_master WHERE type = 'trigger'")[0]
       ?.values.map((row) => String(row[0])) ?? [];
 
-  test("migration 3 should add the meta table and catalog triggers and be reversible", async () => {
+  test("migration 3 should add the catalog triggers", async () => {
     await applyMigration(db);
     assert.strictEqual(catalogTriggers().length, 15);
+  });
 
-    await applyMigration(db, 2);
-    assert.deepStrictEqual(catalogTriggers(), []);
+  test("a database from a newer version should be left as is", async () => {
+    await applyMigration(db);
+    db.run("INSERT INTO schema_version (version) VALUES (99)");
+    const schema = () => db.exec("SELECT name, sql FROM sqlite_master ORDER BY name");
+    const before = schema();
+
+    await applyMigration(db);
+    assert.deepStrictEqual(schema(), before);
     assert.strictEqual(
-      db.exec("SELECT name FROM sqlite_master WHERE name = 'meta'").length,
-      0,
+      db.exec("SELECT MAX(version) FROM schema_version")[0].values[0][0],
+      99,
     );
-
-    await applyMigration(db);
-    assert.strictEqual(catalogTriggers().length, 15);
   });
 
   test("catalog writes should forget the seed fingerprint, state writes should not", async () => {

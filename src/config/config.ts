@@ -9,7 +9,6 @@ import path from "path";
 import logger from "../utils/logger";
 import * as vscode from "vscode";
 import { webview } from "../views/viewconst";
-import { constants } from "../constants";
 
 // ==================== TYPES ====================
 // How an unlocked achievement is announced
@@ -24,10 +23,6 @@ export interface Config {
   logDirectory: string;
   username: string;
   checkOutdatedExtensions: boolean;
-  ignore: {
-    files: string[];
-    directories: string[];
-  };
   listeners: {
     debug: boolean;
     extensions: boolean;
@@ -153,20 +148,6 @@ export namespace config {
         "checkOutdatedExtensions",
         false,
       ),
-      ignore: {
-        files: extensionRawConfig
-          .get<string[]>("ignore.files", [...constants.ignore.DEFAULT_FILES])
-          .filter((name) => typeof name === "string")
-          .map((name) => name.trim())
-          .filter((name) => name.length > 0),
-        directories: extensionRawConfig
-          .get<string[]>("ignore.directories", [
-            ...constants.ignore.DEFAULT_DIRECTORIES,
-          ])
-          .filter((name) => typeof name === "string")
-          .map((name) => name.trim())
-          .filter((name) => name.length > 0),
-      },
       listeners: {
         debug: extensionRawConfig.get<boolean>("listeners.debug", true),
         extensions: extensionRawConfig.get<boolean>(

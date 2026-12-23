@@ -11,7 +11,7 @@ async function focus(a, events) {
     mock.timers.setTime(at(seconds));
     await a.time.timeListeners.handleWindowStateChange({ focused });
   }
-  const [session] = await a.session.DailySession.getSessions("2026-01-05", "2026-01-05");
+  const session = await a.session.DailySession.getOrCreate("2026-01-05");
   mock.timers.reset();
   return session.duration;
 }

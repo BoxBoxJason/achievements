@@ -137,7 +137,7 @@ suite("Listeners Test Suite", () => {
     });
 
     const today = new Date().toISOString().split("T")[0];
-    const duration = await DailySession.calculateDuration(today, today);
+    const duration = (await DailySession.getOrCreate(today)).duration;
     assert.ok(duration >= 1);
   });
 });

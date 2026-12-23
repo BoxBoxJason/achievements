@@ -31,28 +31,6 @@ import { ProgressionController, ProgressionDict } from "./progressions";
  * @function parseFilters - Parse the filters and set default values if necessary
  */
 export namespace AchievementController {
-  // ==================== GET FUNCTIONS ====================
-
-  /**
-   * Retrieve all achievements that are achievable by the given criterias
-   *
-   * @memberof achievements
-   * @function getAchievableAchievementsByCriterias
-   *
-   * @param {string[]} criterias - The criterias to check against
-   * @returns {Promise<{ count: number | null; achievements: Achievement[] }>} - The list of achievable achievements
-   */
-  export async function getAchievableAchievementsByCriterias(
-    criterias: string[]
-  ): Promise<{
-    count: number | null;
-    achievements: Achievement[];
-  }> {
-    return Achievement.getAchievements({
-      achievable: true,
-      criterias: criterias,
-    });
-  }
 
   /**
    * Retrieve achievements in a raw format given a set of filters
@@ -75,27 +53,6 @@ export namespace AchievementController {
   }> {
     filters = parseFilters(filters);
     return Achievement.getAchievements(filters);
-  }
-
-  /**
-   * Retrieve achievements in a raw format given a set of filters
-   *
-   * @memberof achievements
-   * @function getJsonAchievements
-   *
-   * @param {AchievementSelectRequestFilters} filters - The filters to apply
-   * @returns {Promise<{ count: number | null; achievements: AchievementRow[] }>} - The list of achievements
-   * @throws {Error} - If the filters are invalid
-   * @throws {Error} - If the sort criteria is invalid
-   * @throws {Error} - If the sort direction is invalid
-   * @throws {Error} - If the limit is negative
-   * @throws {Error} - If the offset is negative
-   */
-  export async function getJsonAchievements(
-    filters: AchievementSelectRequestFilters
-  ): Promise<{ count: number | null; achievements: AchievementRow[] }> {
-    filters = parseFilters(filters);
-    return Achievement.getAchievementsRawFormat(filters);
   }
 
   /**
