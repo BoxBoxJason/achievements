@@ -68,8 +68,7 @@ export namespace db_init {
     }
     logger.info(`Removing obsolete progressions: ${names.join(", ")}`);
 
-    db.run("BEGIN TRANSACTION");
-    try {
+    db_model.transaction(db, () => {
       const result = db.exec(
         `SELECT DISTINCT c.achievement_id FROM achievement_criterias c
          JOIN progressions p ON p.id = c.progression_id
@@ -112,12 +111,8 @@ export namespace db_init {
         `DELETE FROM progressions WHERE name IN (${namePlaceholders})`,
         names,
       );
-      db.run("COMMIT");
-      db_model.scheduleSave();
-    } catch (error) {
-      db.run("ROLLBACK");
-      throw error;
-    }
+    });
+    db_model.scheduleSave();
   }
 
   /**
@@ -157,54 +152,24 @@ export namespace db_init {
    * @returns {Progression[]} - The default progressions
    */
   function buildDefaultProgressions(): Progression[] {
-    const progressions: Progression[] = [];
-
-    for (const criteria of Object.values(constants.criteria)) {
-      if (
-        criteria !== constants.criteria.LINES_OF_CODE_LANGUAGE &&
-        criteria !== constants.criteria.FILES_CREATED_LANGUAGE &&
-        criteria !== constants.criteria.LAST_STREAK_DATE &&
-        criteria !== constants.criteria.LAST_NIGHT_OWL_DATE &&
-        criteria !== constants.criteria.LAST_EARLY_BIRD_DATE
-      ) {
-        const progression = new Progression({
-          name: criteria,
-          type: "integer",
-          value: 0,
-        });
-        progressions.push(progression);
-      } else if (
-        criteria === constants.criteria.LAST_STREAK_DATE ||
-        criteria === constants.criteria.LAST_NIGHT_OWL_DATE ||
-        criteria === constants.criteria.LAST_EARLY_BIRD_DATE
-      ) {
-        const progression = new Progression({
-          name: criteria,
-          type: "string",
-          value: "",
-        });
-        progressions.push(progression);
-      } else if (criteria === constants.criteria.LINES_OF_CODE_LANGUAGE) {
-        for (const language of Object.values(constants.labels.LANGUAGES)) {
-          const progression = new Progression({
-            name: criteria.replace("%s", language),
-            type: "integer",
-            value: 0,
-          });
-          progressions.push(progression);
-        }
-      } else if (criteria === constants.criteria.FILES_CREATED_LANGUAGE) {
-        for (const language of Object.values(constants.labels.LANGUAGES)) {
-          const progression = new Progression({
-            name: criteria.replace("%s", language),
-            type: "integer",
-            value: 0,
-          });
-          progressions.push(progression);
-        }
-      }
-    }
-    return progressions;
+    const textual: string[] = [
+      constants.criteria.LAST_STREAK_DATE,
+      constants.criteria.LAST_NIGHT_OWL_DATE,
+      constants.criteria.LAST_EARLY_BIRD_DATE,
+    ];
+    return Object.values(constants.criteria)
+      .flatMap((name) =>
+        name.includes("%s")
+          ? constants.labels.LANGUAGES.map((language) =>
+              name.replace("%s", language),
+            )
+          : [name],
+      )
+      .map((name) =>
+        textual.includes(name)
+          ? new Progression({ name, type: "string", value: "" })
+          : new Progression({ name, type: "integer", value: 0 }),
+      );
   }
 
   /**
@@ -235,17 +200,12 @@ export namespace db_init {
     }
 
     logger.info("Removing the stored achievement catalog, it is built in memory");
-    db.run("BEGIN TRANSACTION");
-    try {
+    db_model.transaction(db, () => {
       db.run("DELETE FROM achievement_labels");
       db.run("DELETE FROM achievement_requirements");
       db.run("DELETE FROM achievement_criterias");
       db.run("DELETE FROM achievements WHERE achieved = 0");
-      db.run("COMMIT");
-    } catch (error) {
-      db.run("ROLLBACK");
-      throw error;
-    }
+    });
     // Give the freed pages back: the file is rewritten whole on every save
     db.run("VACUUM");
     db_model.scheduleSave();

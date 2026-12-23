@@ -35,8 +35,8 @@ suite("Controllers Test Suite", () => {
     assert.ok(result.achievements.length > 0);
   });
 
-  test("AchievementController.getJsonFilters should return filters", async () => {
-    const result = await AchievementController.getJsonFilters();
+  test("Achievement.getFilterValues should return filters", async () => {
+    const result = await Achievement.getFilterValues();
     assert.ok(result.categories);
     assert.ok(result.groups);
     assert.ok(result.labels);
@@ -128,7 +128,7 @@ suite("Controllers Test Suite", () => {
       hidden: false,
       requires: [],
     });
-    const tiers = await AchievementController.getJsonChainTiers("Chain Controller %d");
+    const tiers = await Achievement.getChainTiersRawFormat("Chain Controller %d");
     assert.strictEqual(tiers.length, 2);
     await Achievement.updateAchievedFromId(tiers[0].id);
 
@@ -156,52 +156,19 @@ suite("Controllers Test Suite", () => {
 
   test("AchievementController.computeCompletionRatio should compute the bottleneck ratio across criteria", () => {
     const progressions = { a: 5, b: 2, c: "done" };
-
-    // No criteria at all
-    assert.strictEqual(
-      AchievementController.computeCompletionRatio({}, progressions),
-      0,
-    );
-
-    // Single numeric criterion, partially met
-    assert.strictEqual(
-      AchievementController.computeCompletionRatio({ a: 10 }, progressions),
-      0.5,
-    );
-
-    // Multiple numeric criteria: the least-complete one wins
-    assert.strictEqual(
+    const ratio = (criteria: Record<string, number>) =>
       AchievementController.computeCompletionRatio(
-        { a: 10, b: 10 },
+        Object.entries(criteria).map(([progression, required]) => ({ progression, required })),
         progressions,
-      ),
-      0.2,
-    );
+      );
 
-    // A non-positive requirement is trivially satisfied
-    assert.strictEqual(
-      AchievementController.computeCompletionRatio({ a: 0 }, progressions),
-      1,
-    );
-
-    // Non-numeric criteria are all-or-nothing
-    assert.strictEqual(
-      AchievementController.computeCompletionRatio({ c: "done" }, progressions),
-      1,
-    );
-    assert.strictEqual(
-      AchievementController.computeCompletionRatio({ c: "nope" }, progressions),
-      0,
-    );
-
-    // A progression with no recorded value yet counts as 0
-    assert.strictEqual(
-      AchievementController.computeCompletionRatio(
-        { missing: 10 },
-        progressions,
-      ),
-      0,
-    );
+    assert.strictEqual(ratio({}), 0, "No criteria at all");
+    assert.strictEqual(ratio({ a: 10 }), 0.5, "Partially met");
+    assert.strictEqual(ratio({ a: 10, b: 10 }), 0.2, "The least complete one wins");
+    assert.strictEqual(ratio({ a: 0 }), 1, "A non-positive requirement is satisfied");
+    assert.strictEqual(ratio({ a: 1 }), 1, "Capped once exceeded");
+    assert.strictEqual(ratio({ c: 1 }), 0, "A textual progression counts as 0");
+    assert.strictEqual(ratio({ missing: 10 }), 0, "A missing progression counts as 0");
   });
 
   test("AchievementController.getClosestAchievableAchievement should return the achievement closest to completion", async () => {

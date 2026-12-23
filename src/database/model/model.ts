@@ -511,6 +511,23 @@ export namespace db_model {
   }
 
   /**
+   * Runs statements in a transaction, rolled back when one throws.
+   *
+   * @param db - The database
+   * @param statements - Runs the statements
+   */
+  export function transaction(db: Database, statements: () => void): void {
+    db.run("BEGIN TRANSACTION");
+    try {
+      statements();
+      db.run("COMMIT");
+    } catch (error) {
+      db.run("ROLLBACK");
+      throw error;
+    }
+  }
+
+  /**
    * Execute a query and return the first row as an object (or null if no rows).
    *
    * @param {Database} db The database connection object

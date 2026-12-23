@@ -79,7 +79,12 @@ export async function gatherStatusBarData(): Promise<StatusBarData> {
         ? { title: closest.achievement.title, ratio: closest.ratio }
         : undefined,
       latest: latest
-        ? { title: latest.title, achievedAt: latest.achievedAt }
+        ? {
+            title: latest.title,
+            achievedAt: latest.achievedAt
+              ? new Date(latest.achievedAt)
+              : undefined,
+          }
         : undefined,
     };
   } catch (error) {
