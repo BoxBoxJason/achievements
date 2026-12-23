@@ -4,6 +4,14 @@ import logger from "../../utils/logger";
 import { ProgressionController } from "./progressions";
 import Progression from "../model/tables/Progression";
 
+const TIME_SPENT_CRITERIA: readonly string[] = [
+  constants.criteria.DAILY_TIME_SPENT,
+  constants.criteria.TWO_WEEKS_TIME_SPENT,
+  constants.criteria.MONTHLY_TIME_SPENT,
+  constants.criteria.YEARLY_TIME_SPENT,
+  constants.criteria.TOTAL_TIME_SPENT,
+];
+
 /**
  * Controller for the time spent counters
  */
@@ -78,15 +86,8 @@ export namespace TimeSpentController {
   export function getTimeSpent(progressions: { [key: string]: number }): {
     [key: string]: number;
   } {
-    const toLookFor = [
-      constants.criteria.DAILY_TIME_SPENT,
-      constants.criteria.TWO_WEEKS_TIME_SPENT,
-      constants.criteria.MONTHLY_TIME_SPENT,
-      constants.criteria.YEARLY_TIME_SPENT,
-      constants.criteria.TOTAL_TIME_SPENT,
-    ] as string[];
     return Object.fromEntries(
-      Object.entries(progressions).filter(([key]) => toLookFor.includes(key)),
+      TIME_SPENT_CRITERIA.map((name) => [name, progressions[name]]),
     );
   }
 

@@ -109,22 +109,3 @@ export namespace webview {
     },
   };
 }
-
-export namespace queries {
-  export const VALID_SORT_CRITERIA = [
-    "achieved",
-    "title",
-    "category",
-    '"group"',
-    "achievedAt",
-    "tier",
-    "exp",
-  ];
-
-  // Status filter values of a tier chain, see AchievementChainStatus
-  export const VALID_CHAIN_STATUSES: readonly string[] = [
-    "unlocked",
-    "remaining",
-    "completed",
-  ];
-}

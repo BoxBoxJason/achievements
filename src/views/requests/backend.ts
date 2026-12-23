@@ -61,7 +61,7 @@ export namespace backendRequests {
     if (typeof data?.chain !== "string" || data.chain === "") {
       return;
     }
-    const tiers = await AchievementController.getJsonChainTiers(
+    const tiers = await Achievement.getChainTiersRawFormat(
       data.chain,
       typeof data.hidden === "boolean" ? data.hidden : undefined,
     );
@@ -74,7 +74,7 @@ export namespace backendRequests {
   export async function handleAchievementsSelectFilters(
     panel: vscode.WebviewPanel,
   ): Promise<void> {
-    const filters = await AchievementController.getJsonFilters();
+    const filters = await Achievement.getFilterValues();
     panel.webview.postMessage({
       command: webview.commands.DISPLAY_ACHIEVEMENTS_FILTERS,
       data: filters,

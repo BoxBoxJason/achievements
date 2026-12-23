@@ -1,12 +1,6 @@
-/**
- * Achievement class definition and methods, used for database operations
- *
- * @class Achievement
- * @author BoxBoxJason
- */
+/** Queries and unlocks on the achievement catalog. */
 
 import { db_model } from "../model";
-import { parseValue } from "../../../utils/types";
 import { catalog, CatalogAchievement } from "../catalog";
 import {
   compareValues,
@@ -14,9 +8,7 @@ import {
   SqlOrderable,
 } from "../../../utils/sqlite";
 
-// ==================== TYPES ====================
-
-// Stacking achievement template, used to create a list of achievements
+/** A list of achievements of increasing difficulty: one per tier. */
 export interface StackingAchievementTemplate {
   title: string;
   icon: string;
@@ -32,28 +24,9 @@ export interface StackingAchievementTemplate {
   hidden: boolean;
   requires: number[];
 }
-// Achievement dictionary, used to create an achievement
-export interface AchievementDict {
-  id?: number;
-  title: string;
-  // Key shared by every tier of a stacking template, defaults to the title
-  chain?: string;
-  icon: string;
-  category: string;
-  group: string;
-  labels: string[];
-  criteria: { [key: string]: unknown };
-  description: string;
-  tier: number;
-  exp: number;
-  hidden: boolean;
-  requires: number[];
-  repeatable: boolean;
-  achieved?: boolean;
-  achievedAt?: Date;
-}
-// Achievement select request filters, used to filter achievements
-export interface AchievementSelectRequestFilters {
+
+/** Filters shared by the achievement and the tier chain queries. */
+interface CommonFilters {
   offset?: number;
   limit?: number;
   category?: string;
@@ -61,32 +34,38 @@ export interface AchievementSelectRequestFilters {
   labels?: string[];
   title?: string;
   criterias?: string[];
-  achieved?: boolean;
   hidden?: boolean;
-  achievable?: boolean;
   sortCriteria?: string;
   sortDirection?: string;
+  /** Whether to count every match, whatever the page. */
   count?: boolean;
-  // Opaque id echoed back in the response so callers can discard stale,
-  // out-of-order responses to superseded requests.
+}
+
+export interface AchievementSelectRequestFilters extends CommonFilters {
+  achieved?: boolean;
+  /** Only keep the achievements whose requirements are all unlocked. */
+  achievable?: boolean;
+}
+
+const CHAIN_STATUSES = ["unlocked", "remaining", "completed"] as const;
+
+/**
+ * Status of a tier chain: at least one tier achieved (unlocked), at least one
+ * left (remaining), or every tier achieved (completed).
+ */
+export type AchievementChainStatus = (typeof CHAIN_STATUSES)[number];
+
+export interface AchievementChainSelectRequestFilters extends CommonFilters {
+  status?: AchievementChainStatus;
+  /** Echoed back in the response, to tell outdated responses apart. */
   requestId?: number;
 }
-// Status filter of a tier chain:
-// - unlocked: at least one tier achieved
-// - remaining: at least one tier left to achieve
-// - completed: every tier achieved
-export type AchievementChainStatus = "unlocked" | "remaining" | "completed";
-// Achievement chain select request filters, used to filter tier chains.
-// The tier-level achieved / achievable filters are replaced by status.
-export interface AchievementChainSelectRequestFilters
-  extends Omit<AchievementSelectRequestFilters, "achieved" | "achievable"> {
-  status?: AchievementChainStatus;
-}
-// Achievement row, used to represent an achievement row from the database
+
+/** An achievement with its unlock state, JSON serializable. */
 export interface AchievementRow {
   id: number;
   title: string;
-  chain: string | null;
+  chain: string;
   icon: string;
   category: string;
   group: string;
@@ -99,25 +78,24 @@ export interface AchievementRow {
   achievedAt: string | null;
   repeatable: boolean;
   requirements: number[];
-  criteria: Array<{
-    progression_name: string;
-    required_value: unknown;
-    type: string;
-  }>;
+  criteria: { progression: string; required: number }[];
 }
 
-// A tier chain: every tier of a stacking template, summarized by the tier
-// currently worked on (the lowest one not achieved yet, or the top tier once
-// the chain is completed)
-export interface AchievementChainRow {
+/** Aggregates of a tier chain. */
+interface ChainSummary<Tier> {
   chain: string;
   tierCount: number;
   achievedCount: number;
   lastAchievedAt: string | null;
-  current: AchievementRow;
+  /** The lowest tier not achieved yet, or the top one. */
+  current: Tier;
 }
-// Sort keys accepted by getAchievementsRawFormat, by sortCriteria
-const SORT_KEYS: Record<string, (entry: CatalogAchievement) => SqlOrderable> = {
+
+export type AchievementChainRow = ChainSummary<AchievementRow>;
+
+type SortKeys<T> = Record<string, (item: T) => SqlOrderable>;
+
+const SORT_KEYS: SortKeys<CatalogAchievement> = {
   achieved: (entry) => (catalog.isAchieved(entry) ? 1 : 0),
   title: (entry) => entry.title,
   category: (entry) => entry.category,
@@ -127,19 +105,7 @@ const SORT_KEYS: Record<string, (entry: CatalogAchievement) => SqlOrderable> = {
   exp: (entry) => entry.exp,
 };
 
-// A tier chain being built: its tiers matching the filters and aggregates
-interface ChainSummary {
-  chain: string;
-  tiers: CatalogAchievement[];
-  tierCount: number;
-  achievedCount: number;
-  lastAchievedAt: string | null;
-  current: CatalogAchievement;
-}
-
-// Sort keys accepted by getAchievementChainsRawFormat: the chain aggregates,
-// or the current tier
-const CHAIN_SORT_KEYS: Record<string, (chain: ChainSummary) => SqlOrderable> = {
+const CHAIN_SORT_KEYS: SortKeys<ChainSummary<CatalogAchievement>> = {
   achieved: (chain) => chain.achievedCount / chain.tierCount,
   title: (chain) => chain.current.title,
   category: (chain) => chain.current.category,
@@ -150,283 +116,101 @@ const CHAIN_SORT_KEYS: Record<string, (chain: ChainSummary) => SqlOrderable> = {
 };
 
 /**
- * Parses a sort direction, ascending when none is given
+ * Builds the comparison a query sorts with.
  *
- * @param {string | undefined} sortDirection - The requested direction
- * @returns {number} - 1 for ascending, -1 for descending
+ * @param keys - The accepted sort criteria
+ * @param filters - The query filters, ascending when no direction is given
+ * @returns The comparison, leaving the order alone without sort criteria
+ * @throws When the sort criteria or direction is invalid
  */
-function parseSortDirection(sortDirection: string | undefined): number {
-  if (!sortDirection) {
-    return 1;
+function sorter<T>(
+  keys: SortKeys<T>,
+  { sortCriteria, sortDirection = "ASC" }: CommonFilters,
+): (a: T, b: T) => number {
+  if (sortCriteria === undefined) {
+    return () => 0;
   }
-  const direction = sortDirection.toUpperCase();
-  if (direction !== "ASC" && direction !== "DESC") {
+  if (!Object.hasOwn(keys, sortCriteria)) {
+    throw new Error(`Invalid sort criteria: ${sortCriteria}`);
+  }
+  const directions: Record<string, number> = { ASC: 1, DESC: -1 };
+  const direction = directions[sortDirection.toUpperCase()];
+  if (!direction) {
     throw new Error(`Invalid sort direction: ${sortDirection}`);
   }
-  return direction === "ASC" ? 1 : -1;
+  const key = keys[sortCriteria];
+  return (a, b) => direction * compareValues(key(a), key(b));
 }
 
-/**
- * The row of an achievement, with its unlock state
- *
- * @param {CatalogAchievement} entry - The achievement
- * @returns {AchievementRow} - Its row
- */
+function paginate<T>(items: T[], { offset = 0, limit }: CommonFilters): T[] {
+  return items.slice(offset, limit === undefined ? undefined : offset + limit);
+}
+
 function toAchievementRow(entry: CatalogAchievement): AchievementRow {
   return {
-    id: entry.id,
-    title: entry.title,
-    chain: entry.chain,
-    icon: entry.icon,
-    category: entry.category,
-    group: entry.group,
-    labels: [...entry.labels],
-    description: entry.description,
-    tier: entry.tier,
-    exp: entry.exp,
-    hidden: entry.hidden,
+    ...entry,
     achieved: catalog.isAchieved(entry),
     achievedAt: catalog.achievedAt(entry),
-    repeatable: entry.repeatable,
-    requirements: [...entry.requirements],
-    criteria: entry.criteria.map((criterion) => ({
-      progression_name: criterion.progression,
-      required_value: String(criterion.required),
-      type: criterion.type,
-    })),
   };
 }
 
-/**
- * Whether an achievement matches the filters every tier of a chain shares
- * (they come from its template)
- *
- * @param {CatalogAchievement} entry - The achievement
- * @param {AchievementChainSelectRequestFilters} filters - The filters
- * @returns {boolean} - Whether it matches
- */
+/** Whether an achievement matches the filters every tier of a chain shares. */
 function matchesTemplateFilters(
   entry: CatalogAchievement,
-  filters: AchievementChainSelectRequestFilters,
+  { category, group, labels, criterias, hidden }: CommonFilters,
 ): boolean {
-  if (filters.category && entry.category !== filters.category) {
-    return false;
-  }
-  if (filters.group && entry.group !== filters.group) {
-    return false;
-  }
-  if (
-    filters.labels &&
-    filters.labels.length > 0 &&
-    !filters.labels.every((label) => entry.labels.includes(label))
-  ) {
-    return false;
-  }
-  if (
-    filters.criterias &&
-    filters.criterias.length > 0 &&
-    !entry.criteria.some((criterion) =>
-      filters.criterias?.includes(criterion.progression),
-    )
-  ) {
-    return false;
-  }
-  if (filters.hidden !== undefined && entry.hidden !== filters.hidden) {
-    return false;
-  }
-  return true;
+  return (
+    (!category || entry.category === category) &&
+    (!group || entry.group === group) &&
+    (!labels || labels.every((label) => entry.labels.includes(label))) &&
+    (!criterias?.length ||
+      entry.criteria.some(({ progression }) =>
+        criterias.includes(progression),
+      )) &&
+    (hidden === undefined || entry.hidden === hidden)
+  );
 }
 
-/**
- * Achievement class, contains the information of an achievement and its processing methods
- *
- * @class Achievement
- *
- * @property {number} id - The unique identifier of the achievement
- * @property {string} title - The title of the achievement
- * @property {string} chain - The key shared by every tier of the achievement
- * @property {string} icon - The path to the icon of the achievement
- * @property {string} category - The category of the achievement
- * @property {string} group - The group of the achievement
- * @property {string[]} labels - The labels of the achievement
- * @property {Criteria} criteria - The criteria of the achievement
- * @property {string} description - The description of the achievement
- * @property {number} tier - The tier of the achievement
- * @property {number} exp - The exp of the achievement
- * @property {boolean} hidden - The hidden status of the achievement
- * @property {number[]} requires - The list of required achievements to unlock this achievement
- * @property {boolean} repeatable - The repeatable status of the achievement
- * @property {boolean} achieved - The achieved status of the achievement
- * @property {Date} achievedAt - The date at which the achievement was achieved
- *
- * @method fromRow - Creates an achievement from a row
- * @method updateAchieved - Updates the achieved status of the achievement
- * @method updateAchievedFromId - Updates the achieved status of an achievement by ID
- * @method getAchievements - Retrieves achievements based on a list of criterias
- */
-class Achievement {
-  // ==================== PROPERTIES ====================
-  public id?: number;
-  public title: string;
-  public chain: string;
-  public icon: string;
-  public category: string;
-  public group: string;
-  public labels: string[];
-  public criteria: { [key: string]: unknown };
-  public description: string;
-  public tier: number;
-  public exp: number;
-  public hidden: boolean;
-  public requires: number[];
-  public repeatable: boolean;
-  public achieved = false;
-  public achievedAt: Date | undefined;
-
-  /**
-   * Creates an instance of Achievement.
-   *
-   * @param {AchievementDict} data - The data to create the achievement from
-   * @memberof Achievement
-   * @constructor
-   * @throws {Error} - If the data is invalid
-   * @returns {Achievement} - The created achievement
-   */
-  constructor(data: AchievementDict) {
-    // Destructuring data object for validation and assignment
-    const {
-      id,
-      title: rawTitle,
-      chain: rawChain,
-      icon: rawIcon,
-      category: rawCategory,
-      group: rawGroup,
-      labels,
-      criteria,
-      description: rawDescription,
-      tier,
-      exp,
-      hidden,
-      requires,
-      repeatable,
-    } = data;
-
-    let title = rawTitle;
-    let icon = rawIcon;
-    let category = rawCategory;
-    let group = rawGroup;
-    let description = rawDescription;
-
-    // Input validation
-    title = title.trim();
-    if (!title) {
-      throw new Error("title must not be empty");
-    }
-    icon = icon.trim();
-    if (!icon) {
-      throw new Error("icon must not be empty");
-    }
-    category = category.trim();
-    if (!category) {
-      throw new Error("category must not be empty");
-    }
-    group = group.trim();
-    if (!group) {
-      throw new Error("group must not be empty");
-    }
-    if (!criteria) {
-      throw new Error("criteria must not be empty");
-    }
-    description = description.trim();
-    if (!description) {
-      throw new Error("description must not be empty");
-    }
-    if (tier < 0) {
-      throw new Error("tier must be a positive integer");
-    }
-    if (exp < 0) {
-      throw new Error("exp must be a positive integer");
-    }
-    for (const requirement of requires) {
-      if (requirement < 0) {
-        throw new Error("requirement must be an existing achievement id");
-      }
-    }
-    for (const label of labels) {
-      if (!label) {
-        throw new Error("label must not be empty");
-      }
-    }
-
-    // Assigning properties
-    this.title = title;
-    this.chain = rawChain?.trim() || title;
-    this.icon = icon;
-    this.category = category;
-    this.group = group;
-    this.labels = labels;
-    this.criteria = criteria;
-    this.description = description;
-    this.tier = tier;
-    this.exp = exp;
-    this.hidden = hidden;
-    this.requires = requires;
-    this.repeatable = repeatable;
-    if (id) {
-      this.id = id;
-      this.achieved = data.achieved || false;
-      this.achievedAt = data.achievedAt;
-    }
+function matchesStatus(
+  status: AchievementChainStatus | undefined,
+  achievedCount: number,
+  tierCount: number,
+): boolean {
+  switch (status) {
+    case "unlocked":
+      return achievedCount > 0;
+    case "remaining":
+      return achievedCount < tierCount;
+    case "completed":
+      return achievedCount === tierCount;
+    default:
+      return true;
   }
+}
 
-  // ==================== FROM methods ====================
+function summarize(
+  chain: string,
+  tiers: CatalogAchievement[],
+): ChainSummary<CatalogAchievement> {
+  const pending = tiers.filter((tier) => !catalog.isAchieved(tier));
+  const unlockDates = tiers.flatMap((tier) => catalog.achievedAt(tier) ?? []);
+  return {
+    chain,
+    tierCount: tiers.length,
+    achievedCount: tiers.length - pending.length,
+    lastAchievedAt: unlockDates.sort().at(-1) ?? null,
+    current: pending[0] ?? tiers[tiers.length - 1],
+  };
+}
 
+namespace Achievement {
   /**
-   * Creates an achievement from a row
+   * Unlocks or locks an achievement. An unknown id is ignored.
    *
-   * @static
-   * @memberof Achievement
-   * @method fromRow
-   *
-   * @param {AchievementRow} row - The row to create the achievement from
-   * @returns {Achievement} - The created achievement
+   * @param id - The achievement id
+   * @param achieved - Whether to unlock it
    */
-  static fromRow(row: AchievementRow): Achievement {
-    return new Achievement({
-      id: row.id,
-      title: row.title,
-      chain: row.chain ?? undefined,
-      icon: row.icon,
-      category: row.category,
-      group: row.group,
-      labels: row.labels,
-      criteria: row.criteria.reduce((acc: Record<string, unknown>, c) => {
-        acc[c.progression_name] = parseValue(c.required_value, c.type);
-        return acc;
-      }, {}),
-      description: row.description,
-      tier: row.tier,
-      exp: row.exp,
-      hidden: Boolean(row.hidden),
-      requires: row.requirements, // Directly use the array of IDs
-      repeatable: Boolean(row.repeatable),
-      achieved: Boolean(row.achieved),
-      achievedAt: row.achievedAt ? new Date(row.achievedAt) : undefined,
-    });
-  }
-
-  /**
-   * Updates the achieved status of an achievement by ID
-   *
-   * @static
-   * @memberof Achievement
-   * @method updateAchievedFromId
-   *
-   * @param {number} id - The ID of the achievement to update
-   * @param {boolean} achieved - The achieved status of the achievement
-   * @returns {Promise<void>}
-   */
-  static async updateAchievedFromId(
+  export async function updateAchievedFromId(
     id: number,
     achieved = true,
   ): Promise<void> {
@@ -442,231 +226,91 @@ class Achievement {
     }
   }
 
-  // ==================== GET ====================
-
   /**
-   * Retrieves achievements based off (optional) filters
+   * Selects achievements.
    *
-   * @static
-   * @memberof Achievement
-   * @method getAchievementsRawFormat
-   *
-   * @param {AchievementSelectRequestFilters} filters - The filters to apply
-   * @returns {Promise<{ count: number | null; achievements: AchievementRow[] }>} - The list of achievements
+   * @param filters - The filters, sort and page
+   * @returns The page, and the number of matches when asked for
+   * @throws When the sort is invalid
    *
    * @see _proofs/Proofs/Database/Achievement/Pagination.lean
    */
-  static async getAchievementsRawFormat(
+  export async function getAchievementsRawFormat(
     filters: AchievementSelectRequestFilters,
-  ): Promise<{
-    count: number | null;
-    achievements: AchievementRow[];
-  }> {
+  ): Promise<{ count: number | null; achievements: AchievementRow[] }> {
     await db_model.getDB();
-    const titleMatches = filters.title ? containsLike(filters.title) : null;
+    const titleMatches = containsLike(filters.title ?? "");
     const isUnlocked = (id: number) => {
       const requirement = catalog.getById(id);
       return requirement !== undefined && catalog.isAchieved(requirement);
     };
-
-    let entries = catalog.all().filter((entry) => {
-      if (!matchesTemplateFilters(entry, filters)) {
-        return false;
-      }
-      if (titleMatches && !titleMatches(entry.title)) {
-        return false;
-      }
-      if (
-        filters.achieved !== undefined &&
-        catalog.isAchieved(entry) !== filters.achieved
-      ) {
-        return false;
-      }
-      if (filters.achievable === true) {
-        // Every requirement is unlocked
-        return entry.requirements.every(isUnlocked);
-      }
-      if (filters.achievable === false) {
-        // At least one requirement is unlocked
-        return entry.requirements.some(isUnlocked);
-      }
-      return true;
-    });
-
-    const count = filters.count ? entries.length : null;
-
-    if (filters.sortCriteria) {
-      const key = SORT_KEYS[filters.sortCriteria];
-      if (!key) {
-        throw new Error(`Invalid sort criteria: ${filters.sortCriteria}`);
-      }
-      const direction = parseSortDirection(filters.sortDirection);
-      entries = [...entries].sort(
-        (a, b) => direction * compareValues(key(a), key(b)) || a.id - b.id,
-      );
-    }
-
-    const start = filters.offset || 0;
-    const end =
-      filters.limit === undefined ? undefined : start + filters.limit;
+    const compare = sorter(SORT_KEYS, filters);
+    const entries = catalog
+      .all()
+      .filter(
+        (entry) =>
+          matchesTemplateFilters(entry, filters) &&
+          titleMatches(entry.title) &&
+          (filters.achieved === undefined ||
+            catalog.isAchieved(entry) === filters.achieved) &&
+          (!filters.achievable || entry.requirements.every(isUnlocked)),
+      )
+      .sort((a, b) => compare(a, b) || a.id - b.id);
     return {
-      count,
-      achievements: entries.slice(start, end).map(toAchievementRow),
+      count: filters.count ? entries.length : null,
+      achievements: paginate(entries, filters).map(toAchievementRow),
     };
   }
 
   /**
-   * Retrieves achievements based on a list of criterias
+   * Selects tier chains. The title filter keeps a chain when any of its tiers
+   * matches, the others apply to the whole chain.
    *
-   * @static
-   * @memberof Achievement
-   * @method getAchievements
-   *
-   * @param {AchievementSelectRequestFilters} filters - The filters to apply
-   * @returns {Promise<{ count: number | null; achievements: Achievement[] }>} - The list of achievements
-   */
-  static async getAchievements(
-    filters: AchievementSelectRequestFilters,
-  ): Promise<{
-    count: number | null;
-    achievements: Achievement[];
-  }> {
-    const { count, achievements } =
-      await Achievement.getAchievementsRawFormat(filters);
-    return {
-      count,
-      achievements: achievements.map(Achievement.fromRow),
-    };
-  }
-
-  /**
-   * Retrieves tier chains based off (optional) filters. Every tier of a
-   * stacking template shares a chain, so a chain is paginated, counted and
-   * sorted as a single entry.
-   *
-   * @static
-   * @memberof Achievement
-   * @method getAchievementChainsRawFormat
-   *
-   * @param {AchievementChainSelectRequestFilters} filters - The filters to apply
-   * @returns {Promise<{ count: number | null; chains: AchievementChainRow[] }>} - The list of chains
+   * @param filters - The filters, sort and page
+   * @returns The page, and the number of matches when asked for
+   * @throws When the status or the sort is invalid
    *
    * @see _proofs/Proofs/Database/Achievement/Chains.lean
    */
-  static async getAchievementChainsRawFormat(
+  export async function getAchievementChainsRawFormat(
     filters: AchievementChainSelectRequestFilters,
-  ): Promise<{
-    count: number | null;
-    chains: AchievementChainRow[];
-  }> {
+  ): Promise<{ count: number | null; chains: AchievementChainRow[] }> {
     await db_model.getDB();
-    if (
-      filters.status !== undefined &&
-      !["unlocked", "remaining", "completed"].includes(filters.status)
-    ) {
-      throw new Error(`Invalid status: ${String(filters.status)}`);
+    const { status } = filters;
+    if (status !== undefined && !CHAIN_STATUSES.includes(status)) {
+      throw new Error(`Invalid status: ${String(status)}`);
     }
-
-    // Tier-level filters keep or drop whole chains (every tier shares them)
-    const tiersByChain = new Map<string, CatalogAchievement[]>();
-    for (const entry of catalog.all()) {
-      if (matchesTemplateFilters(entry, filters)) {
-        const tiers = tiersByChain.get(entry.chain) ?? [];
-        tiers.push(entry);
-        tiersByChain.set(entry.chain, tiers);
-      }
-    }
-
-    const titleMatches = filters.title ? containsLike(filters.title) : null;
-    let chains: ChainSummary[] = [];
-    for (const [chain, tiers] of tiersByChain) {
-      const achievedCount = tiers.filter(catalog.isAchieved).length;
-      // Chain-level filters, applied on the aggregates
-      if (titleMatches && !tiers.some((tier) => titleMatches(tier.title))) {
-        continue;
-      }
-      if (
-        (filters.status === "unlocked" && achievedCount === 0) ||
-        (filters.status === "remaining" && achievedCount === tiers.length) ||
-        (filters.status === "completed" && achievedCount !== tiers.length)
-      ) {
-        continue;
-      }
-
-      let lastAchievedAt: string | null = null;
-      for (const tier of tiers) {
-        const at = catalog.achievedAt(tier);
-        if (at !== null && (lastAchievedAt === null || at > lastAchievedAt)) {
-          lastAchievedAt = at;
-        }
-      }
-      // The current tier is the lowest tier not achieved yet, or the top
-      // tier once every tier is achieved
-      const pending = tiers.filter((tier) => !catalog.isAchieved(tier));
-      const byTier = (a: CatalogAchievement, b: CatalogAchievement) =>
-        a.tier - b.tier || a.id - b.id;
-      const current =
-        pending.length > 0
-          ? [...pending].sort(byTier)[0]
-          : [...tiers].sort(byTier)[tiers.length - 1];
-
-      chains.push({
+    const titleMatches = containsLike(filters.title ?? "");
+    const compare = sorter(CHAIN_SORT_KEYS, filters);
+    const chains = catalog
+      .chains()
+      .map(([chain, tiers]): [string, CatalogAchievement[]] => [
         chain,
-        tiers,
-        tierCount: tiers.length,
-        achievedCount,
-        lastAchievedAt,
-        current,
-      });
-    }
-
-    const count = filters.count ? chains.length : null;
-
-    let sortKey: ((chain: ChainSummary) => SqlOrderable) | undefined;
-    let direction = 1;
-    if (filters.sortCriteria) {
-      sortKey = CHAIN_SORT_KEYS[filters.sortCriteria];
-      if (!sortKey) {
-        throw new Error(`Invalid sort criteria: ${filters.sortCriteria}`);
-      }
-      direction = parseSortDirection(filters.sortDirection);
-    }
-    // The chain key breaks ties, keeping the pagination stable
-    chains = chains.sort(
-      (a, b) =>
-        (sortKey ? direction * compareValues(sortKey(a), sortKey(b)) : 0) ||
-        compareValues(a.chain, b.chain),
-    );
-
-    // A negative limit means no limit
-    const start = filters.offset ?? 0;
-    const limit = filters.limit ?? -1;
-    const page = chains.slice(start, limit < 0 ? undefined : start + limit);
-
+        tiers.filter((tier) => matchesTemplateFilters(tier, filters)),
+      ])
+      .filter(([, tiers]) => tiers.some((tier) => titleMatches(tier.title)))
+      .map(([chain, tiers]) => summarize(chain, tiers))
+      .filter((chain) =>
+        matchesStatus(status, chain.achievedCount, chain.tierCount),
+      )
+      .sort((a, b) => compare(a, b) || compareValues(a.chain, b.chain));
     return {
-      count,
-      chains: page.map((chain) => ({
-        chain: chain.chain,
-        tierCount: chain.tierCount,
-        achievedCount: chain.achievedCount,
-        lastAchievedAt: chain.lastAchievedAt,
+      count: filters.count ? chains.length : null,
+      chains: paginate(chains, filters).map((chain) => ({
+        ...chain,
         current: toAchievementRow(chain.current),
       })),
     };
   }
 
   /**
-   * Retrieves every tier of a chain, lowest tier first
+   * Lists the tiers of a chain, lowest first.
    *
-   * @static
-   * @memberof Achievement
-   * @method getChainTiersRawFormat
-   *
-   * @param {string} chain - The chain key
-   * @param {boolean} [hidden] - Only return hidden (true) or visible (false) tiers, like the chains filter
-   * @returns {Promise<AchievementRow[]>} - The tiers of the chain
+   * @param chain - The chain key
+   * @param hidden - Only keep the hidden, or the visible, tiers
+   * @returns The tiers, none when the chain does not exist
    */
-  static async getChainTiersRawFormat(
+  export async function getChainTiersRawFormat(
     chain: string,
     hidden?: boolean,
   ): Promise<AchievementRow[]> {
@@ -677,16 +321,8 @@ class Achievement {
       .map(toAchievementRow);
   }
 
-  /**
-   * Retrieves the total number of achievements and the total number of achieved achievements.
-   *
-   * @static
-   * @memberof Achievement
-   * @method getAchievementStats
-   *
-   * @returns {Promise<{ totalAchievements: number, achievedCount: number }>} - The total achievements and achieved achievements.
-   */
-  static async getAchievementStats(): Promise<{
+  /** Counts the achievements, and the unlocked ones. */
+  export async function getAchievementStats(): Promise<{
     totalAchievements: number;
     achievedCount: number;
   }> {
@@ -698,60 +334,20 @@ class Achievement {
     };
   }
 
-  /**
-   * Distinct values, sorted the way ORDER BY sorts them
-   *
-   * @param {string[]} values - The values
-   * @returns {string[]} - The distinct values, sorted
-   */
-  private static distinctSorted(values: string[]): string[] {
-    return [...new Set(values)].sort(compareValues);
-  }
-
-  /**
-   * Retrieves the available groups
-   *
-   * @static
-   * @memberof Achievement
-   * @method getGroups
-   *
-   * @returns {Promise<string[]>} - The list of groups
-   */
-  static async getGroups(): Promise<string[]> {
+  /** Lists the values the achievements can be filtered by, sorted. */
+  export async function getFilterValues(): Promise<{
+    categories: string[];
+    groups: string[];
+    labels: string[];
+  }> {
     await db_model.getDB();
-    return Achievement.distinctSorted(catalog.all().map((entry) => entry.group));
-  }
-
-  /**
-   * Retrieves the available categories
-   *
-   * @static
-   * @memberof Achievement
-   * @method getCategories
-   *
-   * @returns {Promise<string[]>} - The list of categories
-   */
-  static async getCategories(): Promise<string[]> {
-    await db_model.getDB();
-    return Achievement.distinctSorted(
-      catalog.all().map((entry) => entry.category),
-    );
-  }
-
-  /**
-   * Retrieves the available labels
-   *
-   * @static
-   * @memberof Achievement
-   * @method getLabels
-   *
-   * @returns {Promise<string[]>} - The list of labels
-   */
-  static async getLabels(): Promise<string[]> {
-    await db_model.getDB();
-    return Achievement.distinctSorted(
-      catalog.all().flatMap((entry) => entry.labels),
-    );
+    const distinct = (select: (entry: CatalogAchievement) => string[]) =>
+      [...new Set(catalog.all().flatMap(select))].sort(compareValues);
+    return {
+      categories: distinct((entry) => [entry.category]),
+      groups: distinct((entry) => [entry.group]),
+      labels: distinct((entry) => entry.labels),
+    };
   }
 }
 

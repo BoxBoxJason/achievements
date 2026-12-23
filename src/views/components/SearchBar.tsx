@@ -16,7 +16,7 @@ const STATUS_OPTIONS: ReadonlyArray<{ value: string | undefined; label: string }
   { value: 'completed', label: 'Completed' },
 ];
 
-// Display names of queries.VALID_SORT_CRITERIA, sorting tier chains
+// Display names of CHAIN_SORT_KEYS (Achievement.ts)
 const SORT_OPTIONS: ReadonlyArray<{ value: string; label: string }> = [
   { value: 'achieved', label: 'Progress' },
   { value: 'achievedAt', label: 'Last unlocked' },

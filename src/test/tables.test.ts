@@ -58,31 +58,16 @@ suite("Tables Test Suite", () => {
       value: "hello",
       type: "string",
     });
-    const pBool = new Progression({
-      name: "p_bool",
-      value: true,
-      type: "boolean",
-    });
-    const date = new Date();
-    const pDate = new Progression({
-      name: "p_date",
-      value: date,
-      type: "date",
-    });
-
-    await Progression.toDB([pString, pBool, pDate]);
+    const pNumber = new Progression({ name: "p_number", value: 1.5, type: "number" });
+    await Progression.toDB([pString, pNumber]);
 
     const all = await Progression.getProgressions({});
 
     const foundString = all.find((x) => x.name === "p_string");
     assert.strictEqual(foundString?.value, "hello");
 
-    const foundBool = all.find((x) => x.name === "p_bool");
-    assert.strictEqual(foundBool?.value, true);
-
-    const foundDate = all.find((x) => x.name === "p_date");
-    assert.ok(foundDate?.value instanceof Date);
-    assert.strictEqual((foundDate?.value as Date).getTime(), date.getTime());
+    const foundNumber = all.find((x) => x.name === "p_number");
+    assert.strictEqual(foundNumber?.value, 1.5);
   });
 
   test("Achievement: should create from template", async () => {
@@ -112,7 +97,7 @@ suite("Tables Test Suite", () => {
 
     catalog._addTemplate(template);
 
-    const result = await Achievement.getAchievements({});
+    const result = await Achievement.getAchievementsRawFormat({});
     const all = result.achievements;
 
     const myAchievements = all.filter((x: any) => x.group === "test-group");
@@ -122,8 +107,9 @@ suite("Tables Test Suite", () => {
     assert.ok(tier1);
     assert.strictEqual(tier1.title, "Test Achievement 1");
 
-    // criteria is a dictionary
-    assert.strictEqual(tier1.criteria["test_progression"], 10);
+    assert.deepStrictEqual(tier1.criteria, [
+      { progression: "test_progression", required: 10 },
+    ]);
   });
 
   /**

@@ -23,7 +23,6 @@ import logger from "../../utils/logger";
 export interface CatalogCriterion {
   progression: string;
   required: number;
-  type: string;
 }
 
 // A tier of a stacking template
@@ -146,7 +145,6 @@ export namespace catalog {
         criteria: [...criteria].map(([progression, required]) => ({
           progression,
           required,
-          type: typeof required,
         })),
       };
       if (existing) {
@@ -224,6 +222,12 @@ export namespace catalog {
   export function getById(id: number): CatalogAchievement | undefined {
     build();
     return byId.get(id);
+  }
+
+  /** Lists the tier chains by key, their tiers lowest first. */
+  export function chains(): [string, readonly CatalogAchievement[]][] {
+    build();
+    return [...byChain];
   }
 
   /**
