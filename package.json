@@ -302,9 +302,7 @@
     "CHANGELOG.md",
     "LICENSE.md",
     "icon.png",
-    "node_modules/sql.js/dist/sql-wasm.wasm",
-    "node_modules/react/**",
-    "node_modules/react-dom/**"
+    "node_modules/sql.js/dist/sql-wasm.wasm"
   ],
   "repository": {
     "type": "git",
