@@ -64,13 +64,14 @@ export namespace logger {
    * @function setLogDir
    *
    * @param directory the directory to set
-   * @returns void
+   * @returns whether the directory is usable
    */
-  export function setLogDir(directory: string) {
+  export function setLogDir(directory: string): boolean {
     try {
       fs.mkdirSync(directory, { recursive: true });
       logFilePath = path.join(directory, LOG_FILENAME);
       ensuredLogDir = directory;
+      return true;
     } catch (error) {
       // Called during activation, before any command is registered: an
       // unwritable directory must not take the whole extension down, file
@@ -81,6 +82,7 @@ export namespace logger {
         }`,
       );
     }
+    return false;
   }
 
   /**
