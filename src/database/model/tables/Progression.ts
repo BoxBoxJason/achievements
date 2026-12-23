@@ -461,12 +461,25 @@ class Progression {
     const values = progressions.map((progression) =>
       Progression.increased(db, progression, value),
     );
-    progressions.forEach((progression, index) => {
-      progression.value = values[index];
-      dirty.add(progression);
-    });
-    db_model.scheduleSave();
+    progressions.forEach((progression, index) =>
+      Progression.store(progression, values[index]),
+    );
     return progressions.map((progression) => ({ id: progression.id }));
+  }
+
+  /**
+   * Stores a progression's value and schedules a save, unless it is unchanged.
+   *
+   * @param progression - The progression
+   * @param value - The new stored value
+   */
+  private static store(progression: ProgressionRow, value: string): void {
+    if (progression.value === value) {
+      return;
+    }
+    progression.value = value;
+    dirty.add(progression);
+    db_model.scheduleSave();
   }
 
   /**
@@ -511,10 +524,8 @@ class Progression {
       (progression) => !maximize || Progression.isLower(progression, value),
     );
     for (const progression of progressions) {
-      progression.value = value;
-      dirty.add(progression);
+      Progression.store(progression, value);
     }
-    db_model.scheduleSave();
     return progressions.map((progression) => ({ id: progression.id }));
   }
 

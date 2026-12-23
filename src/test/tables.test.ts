@@ -294,6 +294,25 @@ suite("Tables Test Suite", () => {
     ]);
   });
 
+  test("Progression: an unchanged value should not schedule a save", async () => {
+    const name = "unchanged_value_test";
+    await new Progression({ name, type: "integer", value: 0 }).toRow();
+    const original = db_model.scheduleSave;
+    let saves = 0;
+    db_model.scheduleSave = () => {
+      saves++;
+    };
+    try {
+      assert.strictEqual((await Progression.updateValue({ name }, "4")).length, 1);
+      assert.strictEqual(saves, 1);
+      assert.strictEqual((await Progression.updateValue({ name }, "4")).length, 1);
+      assert.strictEqual((await Progression.updateValue({ name }, "3", true)).length, 0);
+      assert.strictEqual(saves, 1);
+    } finally {
+      db_model.scheduleSave = original;
+    }
+  });
+
   test("Progression: updates should keep the stored text semantics", async () => {
     const name = constants.criteria.MAX_CONNECTION_STREAK;
     // Integer progressions truncate their stored value before adding
