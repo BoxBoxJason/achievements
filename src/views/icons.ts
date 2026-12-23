@@ -26,18 +26,11 @@ export function getPackagedImages(
   const images: { [key: string]: string } = {};
 
   // Merge all flat icons maps
-  const iconsMap = {
-    ...webview.icons.pusheen,
-    ...webview.icons.achievements.git,
-    ...webview.icons.achievements.terminal,
-    ...webview.icons.achievements.file,
-    ...webview.icons.achievements.speaker,
-    ...webview.icons.achievements.creator,
-    ...webview.icons.achievements.debug,
-    ...webview.icons.achievements.shortcut,
-    ...webview.icons.achievements.extension,
-    ...webview.icons.achievements.productivity,
-  };
+  const iconsMap: Record<string, string[]> = Object.assign(
+    {},
+    webview.icons.pusheen,
+    ...Object.values(webview.icons.achievements),
+  );
 
   for (const key in iconsMap) {
     images[key] = getWebviewImageUri(

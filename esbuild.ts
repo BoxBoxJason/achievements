@@ -1,4 +1,3 @@
-import { constants } from "./src/constants";
 import * as esbuild from "esbuild";
 
 const production = process.argv.includes("--production");
@@ -30,27 +29,27 @@ const esbuildProblemMatcherPlugin: esbuild.Plugin = {
 async function main() {
   // Build for webview React code
   const ctxWebview = await esbuild.context({
-    entryPoints: [...constants.build.WEBVIEW_ENTRYPOINTS],
+    entryPoints: ["src/views/index.tsx"],
     bundle: true,
     format: "iife", // Output format suitable for webviews
     minify: production,
     sourcemap: !production,
     platform: "browser",
-    outfile: constants.build.WEBVIEW_OUT_FILE,
+    outfile: "dist/webview.js",
     logLevel: "silent",
     plugins: [esbuildProblemMatcherPlugin],
   });
 
   // Build for main extension
   const ctxExtension = await esbuild.context({
-    entryPoints: [...constants.build.EXTENSION_ENTRYPOINTS],
+    entryPoints: ["src/extension.ts"],
     bundle: true,
     format: "cjs",
     minify: production,
     sourcemap: !production,
     sourcesContent: false,
     platform: "node",
-    outfile: constants.build.EXTENSION_OUT_FILE,
+    outfile: "dist/extension.js",
     external: ["vscode"],
     logLevel: "silent",
     plugins: [esbuildProblemMatcherPlugin],
