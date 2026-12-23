@@ -292,7 +292,7 @@ suite("Database Model Test Suite", () => {
     }, /Database not initialized/);
 
     // Lock should be released, so we can acquire it again
-    const isLocked = await db_lock.checkLock(dbPath);
+    const isLocked = fs.existsSync(db_lock.getLockFilePath(dbPath));
     assert.strictEqual(
       isLocked,
       false,

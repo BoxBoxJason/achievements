@@ -51,7 +51,6 @@ export interface CatalogAchievement {
 
 let entries: CatalogAchievement[] | null = null;
 let byId = new Map<number, CatalogAchievement>();
-let byTitle = new Map<string, CatalogAchievement>();
 let byChain = new Map<string, CatalogAchievement[]>();
 let byProgression = new Map<string, CatalogAchievement[]>();
 // Templates added by tests on top of the default ones
@@ -206,7 +205,6 @@ export namespace catalog {
     }
 
     byId = new Map(list.map((entry) => [entry.id, entry]));
-    byTitle = titles;
     byChain = new Map();
     byProgression = new Map();
     for (const entry of list) {
@@ -251,16 +249,6 @@ export namespace catalog {
   export function getById(id: number): CatalogAchievement | undefined {
     build();
     return byId.get(id);
-  }
-
-  /**
-   * @memberof catalog
-   * @param {string} title - An achievement title
-   * @returns {CatalogAchievement | undefined} - The achievement
-   */
-  export function getByTitle(title: string): CatalogAchievement | undefined {
-    build();
-    return byTitle.get(title);
   }
 
   /**

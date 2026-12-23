@@ -415,26 +415,6 @@ class Achievement {
     });
   }
 
-  // ==================== UPDATE ====================
-
-  /**
-   * Updates the achieved status of the achievement
-   *
-   * @memberof Achievement
-   * @method updateAchieved
-   *
-   * @param {boolean} achieved - The achieved status of the achievement
-   * @returns {Promise<void>}
-   */
-  async updateAchieved(achieved = true): Promise<void> {
-    this.achieved = achieved;
-    this.achievedAt = achieved ? new Date() : undefined;
-    if (this.id === undefined) {
-      throw new Error("Cannot update achievement without ID");
-    }
-    await Achievement.updateAchievedFromId(this.id, achieved);
-  }
-
   /**
    * Updates the achieved status of an achievement by ID
    *

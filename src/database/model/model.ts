@@ -424,7 +424,7 @@ export namespace db_model {
         // Only apply migrations and init data if we have write access
         if (hasLock) {
           await removeLeftoverTempFiles();
-          await applyMigration(DB, -1);
+          await applyMigration(DB);
           await db_init.activate();
         }
         // Progressions and unlocked achievements are served from memory

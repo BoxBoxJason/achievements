@@ -32,9 +32,6 @@ export namespace backendRequests {
       case webview.commands.RETRIEVE_ACHIEVEMENTS_FILTERS:
         await handleAchievementsSelectFilters(panel);
         break;
-      case webview.commands.RETRIEVE_PROGRESSIONS:
-        await handleProgressionsSelect(panel);
-        break;
       case webview.commands.RETRIEVE_PROFILE:
         await handleProfileSelect(panel);
         break;
@@ -81,16 +78,6 @@ export namespace backendRequests {
     panel.webview.postMessage({
       command: webview.commands.DISPLAY_ACHIEVEMENTS_FILTERS,
       data: filters,
-    });
-  }
-
-  export async function handleProgressionsSelect(
-    panel: vscode.WebviewPanel,
-  ): Promise<void> {
-    const progressions = await ProgressionController.getProgressions();
-    panel.webview.postMessage({
-      command: webview.commands.SET_PROGRESSIONS,
-      data: progressions,
     });
   }
 

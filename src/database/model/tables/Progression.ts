@@ -206,19 +206,6 @@ class Progression {
     });
   }
 
-  /**
-   * Retrieves all progressions.
-   *
-   * @memberof Progression
-   * @method fromDB
-   * @static
-   *
-   * @returns {Promise<Progression[]>} - An array of all progressions.
-   */
-  static async fromDB(): Promise<Progression[]> {
-    return Progression.getProgressions({});
-  }
-
   // ==================== TO methods ====================
 
   /**
@@ -237,33 +224,6 @@ class Progression {
       return value ? 1 : 0;
     }
     return value;
-  }
-
-  /**
-   * Inserts an instance of Progression into the database.
-   *
-   * @memberof Progression
-   * @method toRow
-   *
-   * @returns {Promise<void>}
-   */
-  async toRow(): Promise<void> {
-    const db = await db_model.getDB();
-    Progression.flush(db);
-
-    const statement = db.prepare(Progression.INSERT_QUERY);
-    try {
-      statement.run([
-        this.name,
-        Progression.toStoredValue(this.value),
-        this.type,
-      ]);
-    } finally {
-      statement.free();
-    }
-    db_model.scheduleSave();
-    Progression.load(db);
-    this.id = store.get(this.name)?.id;
   }
 
   /**

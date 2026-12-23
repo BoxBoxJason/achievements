@@ -10,6 +10,9 @@ import { catalog } from "../database/model/catalog";
 import { constants } from "../constants";
 import { getMockContext, cleanupMockContext } from "./utils";
 
+const findByTitle = (title: string) =>
+  catalog.all().find((entry) => entry.title === title);
+
 suite("Database Init Test Suite", () => {
   let context: vscode.ExtensionContext;
 
@@ -160,11 +163,11 @@ suite("Database Init Test Suite", () => {
       [["Creator 2", 1, "2025-01-01T00:00:00.000Z"]],
       "Only the unlocked row is kept",
     );
-    const creator2 = catalog.getByTitle("Creator 2");
+    const creator2 = findByTitle("Creator 2");
     assert.ok(creator2);
     assert.strictEqual(catalog.isAchieved(creator2), true);
     assert.strictEqual(catalog.achievedAt(creator2), "2025-01-01T00:00:00.000Z");
-    const creator1 = catalog.getByTitle("Creator 1");
+    const creator1 = findByTitle("Creator 1");
     assert.ok(creator1);
     assert.strictEqual(catalog.isAchieved(creator1), false);
   });
@@ -182,14 +185,14 @@ suite("Database Init Test Suite", () => {
   });
 
   test("unlocked achievements and counted progressions should survive a restart", async () => {
-    const creator1 = catalog.getByTitle("Creator 1");
+    const creator1 = findByTitle("Creator 1");
     assert.ok(creator1);
     await Achievement.updateAchievedFromId(creator1.id);
     await Progression.addValue({ name: constants.criteria.LINES_OF_CODE }, 7);
 
     await restart();
 
-    const reloaded = catalog.getByTitle("Creator 1");
+    const reloaded = findByTitle("Creator 1");
     assert.ok(reloaded);
     assert.strictEqual(catalog.isAchieved(reloaded), true);
     const [linesOfCode] = await Progression.getProgressions({
@@ -199,7 +202,7 @@ suite("Database Init Test Suite", () => {
   });
 
   test("locking an achievement again should remove its row", async () => {
-    const creator1 = catalog.getByTitle("Creator 1");
+    const creator1 = findByTitle("Creator 1");
     assert.ok(creator1);
     await Achievement.updateAchievedFromId(creator1.id);
     await Achievement.updateAchievedFromId(creator1.id, false);

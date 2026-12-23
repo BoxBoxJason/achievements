@@ -97,10 +97,6 @@ export class DailySession {
   INSERT INTO daily_sessions (date, duration) VALUES (?, ?)
   ON CONFLICT(date) DO UPDATE SET duration = duration + excluded.duration`;
 
-  static fromRow(row: DailySessionDict): DailySession {
-    return new DailySession(row.date, row.duration, row.id);
-  }
-
   async increase(duration: number): Promise<void> {
     const INCREASE_QUERY = `
     UPDATE daily_sessions
@@ -116,45 +112,6 @@ export class DailySession {
     }
     db_model.scheduleSave();
     this.duration += duration;
-  }
-
-  static async getRawSessions(
-    firstDate: string,
-    lastDate: string,
-  ): Promise<DailySessionDict[]> {
-    const db = await db_model.getDB();
-    return db_model.getAll<DailySessionDict>(
-      db,
-      `
-    SELECT * FROM daily_sessions
-    WHERE date BETWEEN ? AND ?
-    ORDER BY date`,
-      [firstDate, lastDate],
-    );
-  }
-
-  static async getSessions(
-    firstDate: string,
-    lastDate: string,
-  ): Promise<DailySession[]> {
-    const rawSessions = await this.getRawSessions(firstDate, lastDate);
-    return rawSessions.map(DailySession.fromRow);
-  }
-
-  static async calculateDuration(
-    firstDate: string,
-    lastDate: string,
-  ): Promise<number> {
-    const db = await db_model.getDB();
-    const res = db_model.get<{ total_duration: number | null }>(
-      db,
-      `
-    SELECT SUM(duration) as total_duration
-    FROM daily_sessions
-    WHERE date BETWEEN ? AND ?`,
-      [firstDate, lastDate],
-    );
-    return res?.total_duration ?? 0;
   }
 
   /** @see _proofs/Proofs/Database/Time/Windows.lean */

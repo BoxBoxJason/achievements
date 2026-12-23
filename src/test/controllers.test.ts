@@ -30,22 +30,8 @@ suite("Controllers Test Suite", () => {
     cleanupMockContext(context);
   });
 
-  test("AchievementController.getAchievableAchievementsByCriterias should return achievements", async () => {
-    // Assuming default achievements are populated
-    const result =
-      await AchievementController.getAchievableAchievementsByCriterias([
-        constants.criteria.FILES_CREATED,
-      ]);
-    assert.ok(result.achievements);
-  });
-
   test("AchievementController.getAchievements should return achievements", async () => {
     const result = await AchievementController.getAchievements({});
-    assert.ok(result.achievements.length > 0);
-  });
-
-  test("AchievementController.getJsonAchievements should return achievements", async () => {
-    const result = await AchievementController.getJsonAchievements({});
     assert.ok(result.achievements.length > 0);
   });
 
@@ -295,13 +281,13 @@ suite("Controllers Test Suite", () => {
       value: 0,
       type: "number",
     });
-    await p1.toRow();
+    await Progression.toDB([p1]);
     const p2 = new Progression({
       name: "test_prog_2",
       value: 0,
       type: "number",
     });
-    await p2.toRow();
+    await Progression.toDB([p2]);
 
     await ProgressionController.updateProgressions([
       { name: "test_prog_1", value: 10 },

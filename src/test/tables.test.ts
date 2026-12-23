@@ -33,7 +33,7 @@ suite("Tables Test Suite", () => {
     const today = new Date().toISOString().split("T")[0];
     await DailySession.getOrCreate(today, 100);
 
-    const duration = await DailySession.calculateDuration(today, today);
+    const duration = (await DailySession.getOrCreate(today)).duration;
     assert.strictEqual(duration, 100);
   });
 
@@ -43,9 +43,9 @@ suite("Tables Test Suite", () => {
       value: 10,
       type: "number",
     });
-    await p.toRow();
+    await Progression.toDB([p]);
 
-    const all = await Progression.fromDB();
+    const all = await Progression.getProgressions({});
     const found = all.find((x) => x.name === "test_progression");
     assert.ok(found);
     assert.strictEqual(found.value, 10);
@@ -72,7 +72,7 @@ suite("Tables Test Suite", () => {
 
     await Progression.toDB([pString, pBool, pDate]);
 
-    const all = await Progression.fromDB();
+    const all = await Progression.getProgressions({});
 
     const foundString = all.find((x) => x.name === "p_string");
     assert.strictEqual(foundString?.value, "hello");
@@ -92,7 +92,7 @@ suite("Tables Test Suite", () => {
       value: 0,
       type: "number",
     });
-    await p.toRow();
+    await Progression.toDB([p]);
 
     const template: StackingAchievementTemplate = {
       title: "Test Achievement %d",
@@ -131,11 +131,11 @@ suite("Tables Test Suite", () => {
    * returns the ids of its tiers, lowest first
    */
   async function createTestChain(): Promise<number[]> {
-    await new Progression({
+    await Progression.toDB([new Progression({
       name: "chain_progression",
       value: 0,
       type: "number",
-    }).toRow();
+    })]);
     catalog._addTemplate({
       title: "Chain Test %d",
       icon: "test-icon",
@@ -296,7 +296,7 @@ suite("Tables Test Suite", () => {
 
   test("Progression: an unchanged value should not schedule a save", async () => {
     const name = "unchanged_value_test";
-    await new Progression({ name, type: "integer", value: 0 }).toRow();
+    await Progression.toDB([new Progression({ name, type: "integer", value: 0 })]);
     const original = db_model.scheduleSave;
     let saves = 0;
     db_model.scheduleSave = () => {

@@ -4,19 +4,16 @@ export namespace webview {
     DISPLAY_ACHIEVEMENT_CHAINS = "achievement-chains-display",
     DISPLAY_ACHIEVEMENT_CHAIN_TIERS = "achievement-chain-tiers-display",
     DISPLAY_ACHIEVEMENTS_FILTERS = "achievements-set-filters",
-    SET_PROGRESSIONS = "progressions-set",
     SET_PROFILE = "profile-set",
     // Requests sent from the webview to the extension
     RETRIEVE_ACHIEVEMENT_CHAINS = "achievement-chains-select",
     RETRIEVE_ACHIEVEMENT_CHAIN_TIERS = "achievement-chain-tiers-select",
     RETRIEVE_ACHIEVEMENTS_FILTERS = "achievements-select-filters",
-    RETRIEVE_PROGRESSIONS = "progressions-select",
     RETRIEVE_PROFILE = "profile-select",
   }
 
   export enum fonts {
     HEADER_FONT = "Impact, Haettenschweiler, Arial Narrow Bold, sans-serif",
-    TEXT_FONT = "Impact, Haettenschweiler, Arial Narrow Bold, sans-serif",
   }
 
   export const DEFAULT_USER = "Guest";

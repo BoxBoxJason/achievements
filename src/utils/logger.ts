@@ -116,24 +116,6 @@ export namespace logger {
   }
 
   /**
-   * Logs a notification message and shows a notification (if enabled)
-   *
-   * @memberof logger
-   * @function notify
-   *
-   * @param {any[]} args - The message to log
-   * @returns void
-   */
-  export function notify(...args: unknown[]) {
-    if (config.notificationsEnabled()) {
-      vscode.window.showInformationMessage(args.join(" "));
-    }
-    if (logLevel <= LOG_LEVELS.INFO) {
-      logMessage(LOG_LEVELS_SLUG.INFO, ...args);
-    }
-  }
-
-  /**
    * Logs a warning message (if log level allows)
    *
    * @memberof logger
@@ -181,22 +163,6 @@ export namespace logger {
       logMessage(LOG_LEVELS_SLUG.ERROR, ...args);
     }
     if (config.notificationsEnabled()) {
-      vscode.window.showErrorMessage(args.join(" "));
-    }
-  }
-
-  /**
-   * Logs a fatal message (if log level allows)
-   *
-   * @memberof logger
-   * @function fatal
-   *
-   * @param {any[]} args - The message to log
-   * @returns void
-   */
-  export function fatal(...args: unknown[]) {
-    if (logLevel <= LOG_LEVELS.FATAL) {
-      logMessage(LOG_LEVELS_SLUG.FATAL, ...args);
       vscode.window.showErrorMessage(args.join(" "));
     }
   }
