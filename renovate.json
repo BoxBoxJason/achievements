@@ -32,6 +32,9 @@
     "enabled": true,
     "automerge": true
   },
+  "constraints": {
+    "npm": "<12"
+  },
   "updateInternalDeps": true,
   "dependencyDashboard": {
     "autoclose": true,
