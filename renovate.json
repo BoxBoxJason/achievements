@@ -32,6 +32,9 @@
     "enabled": true,
     "automerge": true
   },
+  "constraints": {
+    "npm": "<12"
+  },
   "updateInternalDeps": true,
   "dependencyDashboard": {
     "autoclose": true,
@@ -63,6 +66,16 @@
         "typescript"
       ],
       "allowedVersions": "<7"
+    },
+    {
+      "description": "Keep the npm tool constraint below 12 until a release fixes npm/cli#9800.",
+      "matchManagers": [
+        "renovate-config"
+      ],
+      "matchDepNames": [
+        "npm"
+      ],
+      "allowedVersions": "<12"
     }
   ],
   "automerge": true
